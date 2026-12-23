@@ -5,16 +5,6 @@ Designed so that after a fresh Fedora install (e.g., Fedora 44 / 45+ or a new la
 
 ---
 
-## 📸 Screenshots
-
-> _Replace these placeholders with your own screenshots once uploaded (e.g., inside `assets/`)._
-
-| Desktop (KDE Plasma + Blur & Rounded Corners) | Terminal (Kitty + Fastfetch + Starship) |
-| :---: | :---: |
-| ![Desktop Screenshot](assets/desktop-preview.png) | ![Terminal Screenshot](assets/terminal-preview.png) |
-
----
-
 ## ✨ Stack Overview
 
 | Component | Setup |
@@ -78,20 +68,8 @@ my-linux-setup/
 
 ---
 
-## 🔒 Security & Private Configuration
+## 🔒 Security & Post-Install
 
 This repository is public and intentionally **contains zero secrets, tokens, SSH keys, or shell histories**.
 
-After running `install.sh`:
-1. Store any private API keys or cloud project IDs in `~/.zshrc.local` (automatically sourced by `.zshrc` and ignored by git):
-   ```zsh
-   export GOOGLE_CLOUD_PROJECT="your-gcp-project-id"
-   export GOOGLE_CLOUD_PROJECT_ID="your-gcp-project-id"
-   ```
-2. Update `"geminicodeassist.project"` in VS Code settings if you use Gemini Code Assist.
-3. If you use Tailscale, authenticate manually:
-   ```bash
-   sudo systemctl enable --now tailscaled
-   sudo tailscale up
-   ```
-4. Log out and log back in (or reboot) to activate Zsh as your login shell and apply KDE Plasma KWin/Aurorae settings.
+After running `install.sh`, log out and log back in (or reboot) to activate Zsh as your login shell and apply KDE Plasma KWin/Aurorae settings.
