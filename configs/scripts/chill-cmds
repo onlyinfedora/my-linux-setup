@@ -1,0 +1,1500 @@
+#!/usr/bin/env python3
+"""
+chill-cmds — Complete Linux & Custom Command Table with 12 Logical Pages & Live Search Engine.
+Features:
+  - 12 Logical Pages covering 200+ curated Linux/Fedora/Kitty/Tmux/Fish/Git/AI commands
+  - Plus Page 12: Dynamic A–Z index of all 2,000+ installed Linux commands from manpages & $PATH
+  - Multi-signal feature, synonym, keyword & typo-tolerant fuzzy search across all 2,200+ commands
+  - CLI page navigation (`cmds`, `cmds 1..12`, `cmds next`, `cmds prev`, `cmds pages`, `cmds all`)
+  - Smooth interactive curses TUI (`cmds -i`, `??`, `Alt+/`, `F1`, `[?]`) with Left/Right page switching,
+    instant live search, `Ctrl+H`/`F2` manpage viewer, and `Enter` copy/prompt-insert.
+"""
+
+from __future__ import annotations
+
+import curses
+from dataclasses import dataclass
+import difflib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+
+# ── Data Model ───────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class CmdEntry:
+    cat_id: int
+    cat_short: str
+    category: str
+    cmd: str
+    desc: str
+    features: str
+    tags: str
+    snippet: str = ""
+    man_cmd: str = ""
+
+
+CATEGORIES: list[tuple[int, str, str, str]] = [
+    (0, "All", "All Pages", "All curated & system Linux commands"),
+    (1, "Terminal", "Page 1 · Splits, Tabs & Desktop", "Kitty splits, tabs, Tmux & Fedora desktop hotkeys"),
+    (2, "Files", "Page 2 · Files & Directories", "Listing, navigation, creation, safe copy/move/trash & links"),
+    (3, "Search/Text", "Page 3 · Search & Text Processing", "find, grep, sed, awk, sort, diff, jq & stream filters"),
+    (4, "Archives", "Page 4 · Archives, Backup & Sync", "extract, tar, zip, 7z, zstd, rsync, backup & checksums"),
+    (5, "Processes", "Page 5 · Processes & Systemd", "ps, top, kill, jobs, systemctl, journalctl, cron & tracing"),
+    (6, "Disk/HW", "Page 6 · Disk, Storage & Hardware", "df, du, lsblk, mount, fdisk, btrfs, lspci, lsusb & sensors"),
+    (7, "Network", "Page 7 · Network, SSH & Firewall", "ip, ss/ports, ping, curl, ssh, nmcli, dig, nmap & firewall"),
+    (8, "Packages", "Page 8 · Packages & Apps (Fedora)", "dnf, rpm, flatpak, AppImage (am), firmware & desktop apps"),
+    (9, "Security", "Page 9 · Users, Perms & Security", "sudo, chmod, chown, ACLs, SELinux, users, gpg & openssl"),
+    (10, "Git/Dev", "Page 10 · Git & Developer Tools", "Git workflow shortcuts, branching, stash, compilers & man"),
+    (11, "Shell/AI", "Page 11 · Shell, Notes & OMP AI", "Fish helpers, memo notes, anime chill, audio & OMP AI agent"),
+    (12, "Linux A-Z", "Page 12 · All System Commands (A–Z)", "Complete index of installed Linux commands from man & $PATH"),
+]
+
+# ── Curated 200+ Linux & Custom Command Catalog (Pages 1–11) ─────────────────
+
+
+def _build_curated_catalog() -> list[CmdEntry]:
+    raw: list[tuple[int, str, str, str, str, str]] = [
+        # ── PAGE 1: Splits, Tabs, Tmux & Desktop Shortcuts ──
+        (1, "Alt + v", "Split right (vertical)", "Opens a new side-by-side split pane in your current folder", "split vertical right side pane window divide layout column sector new cwd", "Alt+v"),
+        (1, "Alt + s", "Split down (horizontal)", "Opens a new split pane below the active pane in your current folder", "split horizontal down bottom below pane window divide layout row sector new cwd", "Alt+s"),
+        (1, "Alt + Enter", "Smart auto-split", "Splits along the longest edge of the active pane automatically", "split auto smart enter longest edge pane window divide layout adaptive", "Alt+Enter"),
+        (1, "Click [✕] / Alt + w", "Delete split sector", "Click [✕] on any split header, middle-click title bar, or press Alt+w to close pane", "delete close remove kill exit quit split pane window sector header button x", "Alt+w"),
+        (1, "Alt + h / j / k / l", "Move between splits", "Focus left (h), down (j), up (k), or right (l) split (Alt + Arrow keys also work)", "move focus navigate switch jump direction left right up down arrow vim split pane", "Alt+h/j/k/l"),
+        (1, "Ctrl+Alt + h/j/k/l", "Resize split sector", "Adjust active split size: narrower (h), wider (l), shorter (j), or taller (k)", "resize size width height grow shrink wider narrower taller shorter scale split pane", "Ctrl+Alt+h/j/k/l"),
+        (1, "Alt + z", "Zoom / unzoom split", "Toggles full-window focus (stack view) on the active split; press again to restore", "zoom unzoom maximize fullscreen focus expand stack restore toggle split pane", "Alt+z"),
+        (1, "Alt + r  /  Alt + n", "Rotate / cycle layout", "Alt+r flips split axis (horizontal ↔ vertical); Alt+n cycles splits/tall/fat/grid", "rotate flip swap axis orientation cycle next layout tall fat grid arrange", "Alt+r"),
+        (1, "Click [?] / Alt + /", "Command Table popup", "Click [?] on split header, [? cmds] on bottom bar, or press Alt+/ (F1) for live search", "help command table popup overlay search shortcut cheatsheet f1 keybindings menu", "cmds -i"),
+        (1, "Alt + t", "New terminal tab", "Opens a new Kitty tab on the bottom bar in the same working directory", "new tab open create kitty bottom bar workspace folder cwd", "Alt+t"),
+        (1, "Alt + 1..9 / [ / ]", "Switch terminal tabs", "Jump directly to tab 1–9 with Alt+1..9, or cycle prev/next tab with Alt+[ and Alt+]", "switch tab jump goto next previous cycle number tabbar", "Alt+1"),
+        (1, "t", "Attach / start Tmux", "Runs 'tmux new-session -A -s chill' (persistent background session)", "tmux session attach start persistent background multiplexer detach keep alive chill", "t"),
+        (1, "Ctrl+b |  /  Ctrl+b -", "Split inside Tmux", "Splits Tmux pane right (| or \\) or down (-); click [z] to zoom or [✕] to delete", "tmux split pane vertical horizontal right down zoom close delete button", "tmux"),
+        (1, "Ctrl+b c  /  Ctrl+b d", "Tmux window & detach", "Ctrl+b c creates new Tmux window; Ctrl+b d detaches session while keeping it running", "tmux new window detach background session prefix ctrl+b ctrl+a", "tmux attach -t chill"),
+        (1, "Print (PrtSc)", "Interactive screenshot", "Launches Flameshot region selector with Copy, Save, Pin, Arrow, Text, and Blur tools", "screenshot printscreen prtsc capture image snip screen flameshot copy save annotate region", "flameshot gui"),
+        (1, "Super + v (Win+V)", "Clipboard history popup", "Opens CopyQ clipboard history manager at cursor to search & paste past text or images", "clipboard history paste copyq super+v win+v manager images text buffer", "copyq toggle"),
+        (1, "Super + Space", "Vietnamese / EN input", "Switches between English and Vietnamese Telex (fcitx5-lotus) globally in any window", "vietnamese english language input method keyboard switch telex unikey fcitx5 super+space", "fcitx5-remote -t"),
+
+        # ── PAGE 2: Files & Directories ──
+        (2, "ll  /  la  /  ls", "Detailed file list", "Colorized list with directories first (ll = sizes & permissions; la = include hidden .files)", "list files folders directories dir size permissions hidden dotfiles ls ll la view browse", "ll"),
+        (2, "cd <dir>  /  -", "Change directory", "Switch to <dir>, '~' for home, or '-' to jump back to your previous working directory", "cd change directory folder jump home previous back navigate path", "cd "),
+        (2, "pwd  /  realpath <f>", "Print current/full path", "'pwd' prints current directory; 'realpath <file>' resolves symlinks to absolute path", "pwd realpath path current working directory absolute full symlink resolve", "pwd"),
+        (2, "mkcd <folder>", "Create & enter folder", "Creates parent directories (mkdir -pv) and immediately cd's into the new folder", "make create folder directory enter cd mkdir new path", "mkcd "),
+        (2, "up [n]  /  ..  /  ...", "Climb parent folders", "'up 3' climbs 3 levels up; '..' = 1 up, '...' = 2 up, '....' = 3 up", "cd up parent directory climb back folder navigate level", "up "),
+        (2, "mkdir <dir>", "Create directory safely", "Wrapped with -pv: automatically creates missing parent folders and prints each created path", "mkdir make create directory folder parent nested path", "mkdir "),
+        (2, "cp <src> <dst>", "Copy files & folders", "Safe wrapper (-iv): asks before overwriting; use 'cp -r <dir> <dst>' for recursive copy", "cp copy duplicate file folder directory recursive safe overwrite backup", "cp -r "),
+        (2, "mv <src> <dst>", "Move or rename files", "Safe wrapper (-iv): moves or renames files/directories with overwrite confirmation", "mv move rename file folder directory relocate transfer safe", "mv "),
+        (2, "del <path>  /  trash", "Safe move to Trash", "Moves files/folders to Desktop Trash via 'gio trash' so they can be restored anytime", "delete remove trash recycle bin safe gio erase file folder undoable", "del "),
+        (2, "rm <file>  /  rm -rf", "Permanent file delete", "Safe wrapper (-I): prompts before deleting >3 files or recursive trees; bypasses Trash", "rm remove delete permanent erase force recursive directory file unlink", "rm "),
+        (2, "ln -s <target> <link>", "Create symbolic link", "Creates a symlink pointing to <target> (wrapped with -iv to prevent accidental overwrite)", "ln link symlink symbolic shortcut pointer file directory", "ln -s "),
+        (2, "touch <file>", "Create empty file / time", "Creates an empty file if missing, or updates the access and modification timestamps", "touch create empty new file timestamp mtime atime update", "touch "),
+        (2, "stat <file>", "Detailed file metadata", "Displays exact byte size, inode, permissions (octal & rwx), owner, and birth/modify times", "stat metadata info size inode permissions timestamp owner birth file", "stat "),
+        (2, "file <path>", "Detect actual file type", "Inspects file magic headers to report MIME/content type (binary, ELF, UTF-8 text, archive)", "file type magic mime format detect binary text encoding inspect", "file "),
+        (2, "tree [dir] [-L n]", "Visual directory tree", "Renders a recursive tree diagram of folders and files ('tree -L 2' limits depth to 2)", "tree hierarchy directory structure recursive depth branches folder diagram", "tree -L 2"),
+        (2, "basename / dirname", "Strip path components", "basename extracts filename from path; dirname extracts the parent directory portion", "basename dirname path filename extension strip parse shell script", "basename "),
+        (2, "rename <old> <new> *", "Bulk rename files", "Renames multiple files at once by replacing <old> substring with <new> across matches", "rename bulk batch multiple files replace pattern wildcard", "rename "),
+        (2, "shred -u <file>", "Securely wipe file", "Overwrites a file's data blocks repeatedly before deleting it so recovery is impossible", "shred wipe secure delete erase overwrite sensitive secret destroy", "shred -u "),
+
+        # ── PAGE 3: Search & Text Processing ──
+        (3, "find <dir> -name <pat>", "Find files by name/attr", "Searches directory trees by name (-iname '*.py'), size (-size +100M), or time (-mtime -7)", "find search locate files folders name size modified time exec recursive", "find . -iname '**'"),
+        (3, "grep -rn <pat> [dir]", "Search text inside files", "Searches file contents for regex <pat> (-r recursive, -n line numbers, -i case-insensitive)", "grep search regex pattern text content match lines recursive case", "grep -rni '' ."),
+        (3, "cat <f>  /  tac <f>", "Print file contents", "'cat' prints files start-to-end (-n adds line numbers); 'tac' prints lines in reverse order", "cat tac print read view file contents concatenate reverse lines", "cat "),
+        (3, "less <file>", "Interactive file pager", "Scroll through large files smoothly (/ to search, n/N next/prev match, G end, g top, q quit)", "less pager view read scroll large file log search navigation", "less "),
+        (3, "head -n N / tail -n N", "First or last N lines", "'head -n 20' prints first 20 lines; 'tail -f <log>' follows new lines appended in real time", "head tail first last lines log follow live watch stream top bottom", "tail -f "),
+        (3, "sed -i 's/old/new/g'", "Stream text replacement", "Finds and replaces regex patterns in streams or in-place (-i) inside files", "sed replace substitute regex stream edit inline text transform", "sed -i 's/old/new/g' "),
+        (3, "awk '{print $1}' <f>", "Column & pattern processor", "Extracts columns ($1, $2, $NF), filters rows by condition, and computes sums/averages", "awk column field extract filter text table csv process awk", "awk '{print $1}' "),
+        (3, "cut -d',' -f1,3 <f>", "Slice columns by delimiter", "Extracts specific fields (-f) separated by delimiter (-d',' for CSV or -d':' for /etc/passwd)", "cut field column delimiter slice csv split extract character", "cut -d',' -f1 "),
+        (3, "sort [-rh]  /  uniq -c", "Sort & deduplicate lines", "'sort -h' sorts human numbers (2K, 5M); 'sort | uniq -c | sort -nr' counts frequency", "sort order numeric reverse human uniq deduplicate unique count frequency", "sort | uniq -c | sort -nr"),
+        (3, "wc -l / -w / -c <f>", "Count lines, words, bytes", "Counts lines (-l), words (-w), characters (-m), or bytes (-c) in files or piped input", "wc count lines words bytes characters length size file", "wc -l "),
+        (3, "tr 'a-z' 'A-Z'", "Translate or delete chars", "Translates character sets, squeezes repeats (-s ' '), or deletes characters (-d '\\r')", "tr translate replace uppercase lowercase delete squeeze characters", "tr '[:lower:]' '[:upper:]'"),
+        (3, "diff -u <f1> <f2>", "Compare files line-by-line", "Shows unified diff (-u) or side-by-side comparison (-y --color) between two files/folders", "diff compare difference file patch unified side-by-side changes", "diff -u --color "),
+        (3, "xargs [cmd]", "Build commands from stdin", "Converts piped lines into arguments for a command ('find . -name \"*.tmp\" | xargs rm')", "xargs pipe arguments batch parallel execute stdin command", "xargs "),
+        (3, "tee [-a] <file>", "Split output to file & screen", "Writes piped output to <file> (-a appends) while still printing it to the terminal", "tee pipe redirect save file stdout log both append", "tee "),
+        (3, "jq '.' <file.json>", "Query & pretty-print JSON", "Formats, colors, and extracts fields from JSON data ('jq .items[0].name data.json')", "jq json parse format pretty query filter api data", "jq '.' "),
+        (3, "column -t [-s ',']", "Format text into aligned table", "Aligns space- or delimiter-separated input into neat, evenly spaced terminal columns", "column table align format csv tsv pretty print grid", "column -t"),
+        (3, "strings <binary>", "Extract text from binary", "Scans binary/executable files and prints all readable ASCII/UTF-8 character sequences", "strings binary executable inspect text extract reverse debug", "strings "),
+
+        # ── PAGE 4: Archives, Backup & Sync ──
+        (4, "extract <archive>", "Universal archive unpacker", "Auto-detects & extracts .tar.gz, .zip, .7z, .rar, .tar.zst, .xz, .bz2, .jar, .whl", "extract unpack unzip unrar decompress archive tar gz zip 7z rar zst xz bz2 package", "extract "),
+        (4, "backup <path>", "Timestamped instant backup", "Copies file or folder to <name>.bak.YYYYMMDD-HHMMSS before risky edits", "backup copy save snapshot timestamp bak duplicate protect restore safe", "backup "),
+        (4, "tar -czf <out.tar.gz>", "Create/extract tarballs", "Create: 'tar -czf a.tar.gz dir/'; Extract: 'tar -xf a.tar.gz'; List: 'tar -tf a.tar.gz'", "tar archive compress tarball gz xz zst create extract list", "tar -czf archive.tar.gz "),
+        (4, "zip -r <out.zip> <dir>", "Create .zip archive", "Compresses files and directories recursively (-r) into a standard cross-platform .zip file", "zip compress archive create folder package", "zip -r archive.zip "),
+        (4, "unzip <file.zip>", "Extract or list .zip", "'unzip file.zip' extracts; 'unzip -l file.zip' lists contents without extracting", "unzip extract zip archive list unpack", "unzip "),
+        (4, "7z a / 7z x <archive>", "High-ratio 7-Zip archiver", "'7z a out.7z dir/' creates high-compression 7z archive; '7z x file.7z' extracts with paths", "7z 7zip archive compress extract rar zip password high ratio", "7z x "),
+        (4, "zstd / gzip / xz", "Fast single-file compression", "'zstd file' (ultra-fast), 'gzip file' (.gz), 'xz file' (smallest); add -d to decompress", "zstd gzip gunzip xz unxz bzip2 compress decompress fast file", "zstd "),
+        (4, "rsync -avP <src> <dst>", "Fast incremental file sync", "Syncs local or remote folders (-a archive perms, -v verbose, -P progress + resume partial)", "rsync sync backup mirror copy remote ssh progress incremental transfer", "rsync -avP "),
+        (4, "dd if=<in> of=<out>", "Raw disk/ISO block cloner", "Writes bootable ISO to USB or clones disks ('dd if=fedora.iso of=/dev/sdX bs=4M status=progress')", "dd iso usb bootable disk clone raw image write block", "dd status=progress bs=4M if="),
+        (4, "sha256sum / md5sum", "Verify file checksums", "Computes or verifies (-c) cryptographic SHA-256 / MD5 hashes of downloaded ISOs and files", "sha256sum md5sum sha1sum hash checksum verify integrity security file", "sha256sum "),
+
+        # ── PAGE 5: Processes, Services & Systemd ──
+        (5, "ps aux  /  ps -ef", "Snapshot running processes", "Lists all running processes with PID, CPU%, MEM%, user, and full command line", "ps process running list pid cpu memory user command", "ps aux | grep "),
+        (5, "top  /  htop", "Live interactive task manager", "Real-time CPU, RAM, load average, and per-process monitor (P sort CPU, M sort RAM, k kill)", "top htop btop monitor process cpu ram memory live task manager", "top"),
+        (5, "pgrep -af <name>", "Find PID by process name", "Searches running processes by name/command line and prints their PID and full arguments", "pgrep pid find search process name command running", "pgrep -af "),
+        (5, "kill <pid> / kill -9", "Terminate process by PID", "'kill <pid>' sends graceful SIGTERM (15); 'kill -9 <pid>' forces immediate SIGKILL (9)", "kill stop terminate process pid sigterm sigkill force hang", "kill "),
+        (5, "pkill -f / killall", "Kill process by name", "'pkill -f <pattern>' or 'killall <name>' stops all matching processes without looking up PIDs", "pkill killall stop process name pattern terminate", "pkill -f "),
+        (5, "jobs  /  fg  /  bg", "Background job control", "Ctrl+Z suspends a task; 'bg' resumes it in background; 'fg' brings it back to foreground", "jobs fg bg background foreground suspend resume ctrl+z shell task", "jobs"),
+        (5, "nohup <cmd> &", "Run immune to hangup", "Runs a command in the background so it keeps running even if you close the terminal", "nohup background detach keep running daemon log", "nohup "),
+        (5, "nice / renice", "Adjust CPU priority", "'nice -n 10 <cmd>' starts with lower priority; 'renice -n -5 -p <pid>' boosts running PID", "nice renice cpu priority schedule weight process performance", "nice -n 10 "),
+        (5, "systemctl status <svc>", "Inspect/manage services", "start, stop, restart, reload, enable, disable, or check status of systemd services", "systemctl service daemon start stop restart enable status systemd unit", "systemctl status "),
+        (5, "systemctl --user", "Manage user-level services", "Controls per-user background services (PipeWire, fcitx5, Syncthing) without needing sudo", "systemctl user service pipewire audio session daemon", "systemctl --user status "),
+        (5, "journalctl -xeu <svc>", "Query systemd system logs", "Views service logs (-u <svc>), live tail (-f), current boot (-b), or kernel errors (-k -p err)", "journalctl logs systemd error debug boot service tail history", "journalctl -xeu "),
+        (5, "watch -n 2 <cmd>", "Repeat command periodically", "Runs <cmd> every N seconds full-screen (-d highlights changes) to monitor live status", "watch repeat loop monitor live interval refresh command", "watch -n 2 "),
+        (5, "time <cmd>", "Measure command duration", "Runs <cmd> and reports total wall-clock elapsed time, user CPU time, and kernel CPU time", "time benchmark measure duration speed performance execution", "time "),
+        (5, "lsof -i :<port> / <f>", "List open files & sockets", "Shows which process holds a file, directory, mountpoint, or network port open", "lsof open files port socket lock mount process pid", "lsof -i :"),
+        (5, "fuser -v <path/port>", "Identify process using file/port", "Finds PIDs accessing a file, mounted disk, or TCP/UDP port (-k kills them)", "fuser file mount port busy locked process pid kill", "fuser -v "),
+        (5, "strace -p <pid> / <cmd>", "Trace system calls & signals", "Intercepts and logs every kernel syscall (open, read, connect) made by a program for debugging", "strace syscall trace debug process kernel file network error", "strace -f "),
+        (5, "dmesg -T -l err,warn", "Kernel ring buffer logs", "Prints hardware detection, driver messages, USB events, and kernel warnings with timestamps", "dmesg kernel log hardware driver usb boot error warning", "sudo dmesg -T | tail -n 40"),
+        (5, "crontab -e  /  -l", "Scheduled cron tasks", "'crontab -e' edits recurring scheduled jobs (min hour day month weekday cmd); '-l' lists them", "crontab cron schedule timer recurring job automate background", "crontab -l"),
+
+        # ── PAGE 6: Disk, Storage, Filesystems & Hardware ──
+        (6, "df  /  df -i", "Disk space usage", "'df' (aliased to df -h) shows free/used space per mounted drive; 'df -i' checks inode usage", "df disk space storage drive partition free used mount filesystem", "df"),
+        (6, "du -sh * | sort -h", "Folder & file disk usage", "Calculates total disk size of each file/subfolder in current directory sorted smallest-to-largest", "du size folder directory disk space largest heavy usage", "du -sh * | sort -h"),
+        (6, "free  /  vmstat", "RAM & swap memory usage", "'free' (aliased to free -h) shows total, used, cached, and available RAM and swap memory", "free ram memory swap cache available usage system vmstat", "free"),
+        (6, "lsblk -f", "List disks & partitions", "Draws a tree of all block devices (NVMe, SSD, USB), partition sizes, filesystems, and mountpoints", "lsblk disk partition drive nvme ssd usb block mount uuid filesystem", "lsblk -f"),
+        (6, "blkid", "Print partition UUIDs", "Displays UUID, LABEL, and TYPE for all storage partitions (used in /etc/fstab)", "blkid uuid label partition disk fstab filesystem id", "sudo blkid"),
+        (6, "mount / umount <target>", "Mount or unmount drives", "'sudo mount /dev/sdX1 /mnt' attaches a drive; 'sudo umount /mnt' safely detaches it", "mount umount unmount usb drive disk iso partition filesystem", "sudo mount "),
+        (6, "findmnt", "Tree of active mounts", "Lists all currently mounted filesystems, mount options, source devices, and types clearly", "findmnt mount filesystem tree active options devices", "findmnt"),
+        (6, "fdisk -l  /  parted -l", "Partition table editors", "Inspects and modifies GPT/MBR disk partition tables on SSDs, hard drives, and USB sticks", "fdisk parted disk partition table gpt mbr resize create format", "sudo fdisk -l"),
+        (6, "mkfs.ext4 / mkfs.vfat", "Format a partition", "Creates a new filesystem on a partition (mkfs.ext4, mkfs.btrfs, mkfs.vfat -F 32, mkfs.ntfs)", "mkfs format partition ext4 btrfs fat32 vfat ntfs filesystem", "sudo mkfs.ext4 "),
+        (6, "fsck <device>", "Check & repair filesystem", "Scans and repairs corrupted unmounted filesystems after an unclean shutdown", "fsck repair check filesystem disk error corrupt fix recovery", "sudo fsck "),
+        (6, "btrfs filesystem df /", "Btrfs subvolumes & space", "Manages Fedora Btrfs filesystems: 'btrfs subvolume list /', 'btrfs filesystem usage /'", "btrfs fedora filesystem subvolume snapshot balance scrub resize usage", "sudo btrfs filesystem usage /"),
+        (6, "swapon --show / swapoff", "Manage swap memory/zram", "Displays active swap partitions/files and Fedora zram devices, or enables/disables swap", "swapon swapoff zram swap virtual memory disk", "swapon --show"),
+        (6, "lscpu  /  lsmem", "CPU & memory architecture", "Prints CPU model, cores, threads, cache sizes, clock speed, virtualization flags, and RAM blocks", "lscpu lsmem cpu processor cores threads cache speed hardware arch", "lscpu"),
+        (6, "lspci -k  /  lsusb", "PCIe & USB hardware list", "'lspci -k' lists GPUs, Wi-Fi, NVMe & active kernel drivers; 'lsusb' lists connected USB devices", "lspci lsusb hardware gpu wifi usb device driver pci kernel", "lspci -k"),
+        (6, "sensors  /  upower -d", "Temperatures & battery", "'sensors' reads CPU/GPU/NVMe temperatures; 'upower -d' shows battery health & charge rate", "sensors temperature thermal fan cpu gpu battery power upower", "sensors"),
+        (6, "dmidecode -t memory", "BIOS, motherboard & RAM", "Reads SMBIOS hardware tables: motherboard model, BIOS version, and installed RAM sticks/speeds", "dmidecode bios motherboard ram dimm serial hardware vendor", "sudo dmidecode -t memory"),
+        (6, "ff  (fastfetch)", "System info & neko card", "Displays full Fedora OS, kernel, desktop, CPU, GPU, memory, and disk overview with neko art", "ff fastfetch neofetch system info hardware summary neko", "ff"),
+
+        # ── PAGE 7: Network, SSH, Firewall & Wi-Fi ──
+        (7, "ports  (ss -tulanp)", "Open network ports & PIDs", "Lists all listening TCP/UDP sockets, local port numbers, and the processes bound to them", "ports ss netstat listen tcp udp socket port network process", "ports"),
+        (7, "myip", "Show public IP address", "Fetches your external public IP address via HTTPS (curl -fsSL https://ifconfig.me)", "myip public external ip address internet wan curl", "myip"),
+        (7, "ip -br a  /  ip r", "Local IP & routing table", "'ip -br a' shows compact interface IPs (Wi-Fi/Ethernet); 'ip r' shows default gateway & routes", "ip address interface lan wifi ethernet gateway route subnet", "ip -br -c a"),
+        (7, "ping -c 4 <host>", "Test network latency", "Sends ICMP echo requests to test connectivity, packet loss, and round-trip latency (ms)", "ping latency packet loss network connection test icmp host", "ping -c 4 1.1.1.1"),
+        (7, "curl -fsSLO <url>", "HTTP client & downloader", "Fetches APIs/webpages (-i headers, -L follow redirects, -O save file, -X POST -d json)", "curl http https download api request rest header web fetch", "curl -fsSL "),
+        (7, "wget -c <url>", "Resumable file downloader", "Downloads files from HTTP/FTP with automatic retry and resume support (-c continues partial)", "wget download file resume http ftp mirror url", "wget -c "),
+        (7, "ssh <user@host> [-p N]", "Remote shell login (SSH)", "Connects securely to remote server (-p port, -i keyfile, -L local:host:remote port forward)", "ssh remote login server shell tunnel port forward key", "ssh "),
+        (7, "scp / sftp <user@host>", "Transfer files over SSH", "'scp -r dir user@host:/path' copies files over SSH; 'sftp user@host' opens interactive transfer", "scp sftp copy transfer upload download ssh remote file", "scp "),
+        (7, "ssh-keygen -t ed25519", "Generate SSH keypair", "Creates a modern Ed25519 SSH keypair; use 'ssh-copy-id user@host' to authorize login", "ssh-keygen ssh-copy-id key ed25519 rsa auth public private", "ssh-keygen -t ed25519"),
+        (7, "nmcli  /  nmtui", "Network & Wi-Fi manager", "'nmcli dev wifi list' scans Wi-Fi; 'nmcli dev wifi connect <SSID> --ask' connects; 'nmtui' TUI", "nmcli nmtui wifi wireless network connect ssid vpn ethernet", "nmcli dev wifi list"),
+        (7, "resolvectl status", "DNS resolver status", "Shows active DNS servers per interface; 'resolvectl query <domain>' resolves via systemd-resolved", "resolvectl dns nameserver resolve domain cache flush systemd", "resolvectl status"),
+        (7, "dig <domain> / nslookup", "DNS record lookup", "Queries A, AAAA, MX, TXT, and NS DNS records ('dig +short example.com', 'dig @1.1.1.1 ...')", "dig nslookup host dns lookup record domain ip mx txt", "dig +short "),
+        (7, "traceroute / tracepath", "Trace network hop path", "Maps every router hop and latency between your computer and a destination host", "traceroute tracepath mtr hops route path network latency debug", "tracepath "),
+        (7, "nc -zv <host> <port>", "TCP/UDP port probe & pipe", "Tests if a remote port is open (-zv), listens on a port (-lvnp), or pipes raw data over network", "nc netcat ncat port check scan listen socket tcp udp", "nc -zv "),
+        (7, "nmap -sV <target>", "Network & service scanner", "Discovers live hosts on LAN and identifies open ports and running service versions", "nmap scan network ports host discovery security audit", "nmap "),
+        (7, "tcpdump -i any port 80", "Packet sniffer & analyzer", "Captures and inspects live network packets matching host/port/protocol filters (-w saves .pcap)", "tcpdump packet capture sniff traffic wireshark network debug pcap", "sudo tcpdump -nn -i any "),
+        (7, "firewall-cmd --list-all", "Fedora Firewalld control", "Views open ports/services; '--add-port=8080/tcp --permanent && firewall-cmd --reload' opens port", "firewall-cmd firewalld port open allow block zone security fedora", "sudo firewall-cmd --list-all"),
+        (7, "rfkill  /  bluetoothctl", "Wi-Fi & Bluetooth radios", "'rfkill list / unblock all' checks wireless locks; 'bluetoothctl' pairs/connects Bluetooth audio", "rfkill bluetoothctl bluetooth wifi radio block unblock pair connect", "bluetoothctl"),
+
+        # ── PAGE 8: Packages & Software (Fedora DNF / RPM / Flatpak / AM) ──
+        (8, "sudo dnf install <pkg>", "Install Fedora packages", "Downloads and installs official RPM packages and dependencies from Fedora repositories", "dnf install package software fedora rpm add get", "sudo dnf install "),
+        (8, "dnf search <keyword>", "Search Fedora packages", "Searches package names and descriptions across all enabled Fedora & RPM Fusion repos", "dnf search find package software repository query", "dnf search "),
+        (8, "sudo dnf upgrade --refresh", "Update all system packages", "Refreshes repository metadata and upgrades all installed Fedora packages and kernel", "dnf update upgrade refresh system patch kernel fedora", "sudo dnf upgrade --refresh"),
+        (8, "sudo dnf remove <pkg>", "Uninstall Fedora package", "Removes a package and cleans up unused dependencies that were installed with it", "dnf remove uninstall delete package erase clean", "sudo dnf remove "),
+        (8, "dnf info / dnf provides", "Package details & file owner", "'dnf info <pkg>' shows version/size; 'dnf provides */<bin>' finds which package owns a command", "dnf info provides whatprovides owner binary file package version", "dnf provides "),
+        (8, "dnf history [undo <id>]", "Transaction log & rollback", "'dnf history' lists past installs/updates; 'sudo dnf history undo <id>' rolls back a change", "dnf history undo rollback revert transaction log install update", "dnf history"),
+        (8, "sudo dnf autoremove", "Clean orphan packages", "Removes unneeded dependency packages and use 'sudo dnf clean all' to free cached RPMs", "dnf autoremove clean cache disk space orphan unused packages", "sudo dnf autoremove"),
+        (8, "rpm -qa / rpm -ql <pkg>", "Query local RPM database", "'rpm -qa | grep <x>' lists installed RPMs; 'rpm -ql <pkg>' lists all files installed by <pkg>", "rpm query installed list files package local verify", "rpm -qa | grep -i "),
+        (8, "flatpak install / run", "Install & run Flatpak apps", "'flatpak search <app>', 'flatpak install flathub <id>', 'flatpak run <id>' for sandboxed GUI apps", "flatpak flathub install run search gui app desktop sandbox", "flatpak search "),
+        (8, "flatpak list / update", "Manage installed Flatpaks", "'flatpak list' shows installed Flatpak apps; 'flatpak update' updates all Flatpaks", "flatpak list update uninstall remove unused apps", "flatpak list"),
+        (8, "am -i / am -u / am -f", "AppImage package manager", "'am -i <app>' installs AppImage; 'am -u' updates all; 'am -f <query>' searches catalog", "am appimage portable app install update search list", "am -u"),
+        (8, "fwupdmgr get-updates", "Hardware firmware updater", "Checks LVFS for UEFI BIOS, NVMe SSD, Thunderbolt, and device firmware updates ('fwupdmgr update')", "fwupdmgr firmware bios uefi update hardware lvfs driver", "fwupdmgr get-updates"),
+        (8, "zalo", "Launch Zalo Desktop", "Starts Zalo PC client (with ZaDark dark mode & call bridge configured)", "zalo chat message vietnam desktop app launch", "zalo"),
+
+        # ── PAGE 9: Users, Permissions, SELinux & Security ──
+        (9, "Alt + s  /  sudo <cmd>", "Run command as root", "Press Alt+s in Fish to toggle 'sudo ' on your current prompt, or prefix command with 'sudo'", "sudo root admin privilege superuser alt+s execute", "sudo "),
+        (9, "sudo -i  /  su -", "Open root login shell", "Starts an interactive root shell session with full administrator environment", "sudo su root shell login administrator switch user", "sudo -i"),
+        (9, "chmod +x / chmod 755", "Change file permissions", "'chmod +x script.sh' makes file executable; 'chmod 600 key' restricts to owner read/write only", "chmod permissions executable read write mode octal rwx security", "chmod +x "),
+        (9, "chown user:group <path>", "Change file owner & group", "'sudo chown -R $USER:$USER <dir>' transfers ownership of files and folders recursively", "chown chgrp owner group user permissions recursive file", "sudo chown -R $USER:$USER "),
+        (9, "whoami  /  id  /  groups", "Current user & group IDs", "Prints your username, numeric UID/GID, supplementary groups (e.g. wheel), and SELinux context", "whoami id groups user uid gid wheel account identity", "id"),
+        (9, "useradd / usermod -aG", "Create & modify users", "'sudo usermod -aG wheel <user>' adds user to a group (like wheel or docker) without removing others", "useradd usermod userdel groupadd add user group wheel sudoers", "sudo usermod -aG "),
+        (9, "passwd [user]", "Change account password", "Changes your own login password, or 'sudo passwd <user>' to reset another user's password", "passwd password change reset lock unlock user account", "passwd"),
+        (9, "getfacl / setfacl", "Fine-grained POSIX ACLs", "'getfacl <f>' views access control lists; 'setfacl -m u:alice:rwx <f>' grants user-specific access", "getfacl setfacl acl permissions access control user file", "getfacl "),
+        (9, "getenforce / restorecon", "Fedora SELinux management", "'getenforce' checks Enforcing status; 'sudo restorecon -Rv <dir>' fixes SELinux file labels", "getenforce setenforce restorecon chcon selinux security context label fedora", "getenforce"),
+        (9, "gpg --encrypt / --decrypt", "GPG file encryption & keys", "Encrypts/decrypts files ('gpg -c file' symmetric passphrase) and verifies digital signatures", "gpg pgp encrypt decrypt sign verify key security privacy", "gpg -c "),
+        (9, "openssl rand -hex 32", "Crypto toolkit & certs", "Generates random tokens/passwords ('openssl rand -base64 24'), inspects TLS certs, hashes files", "openssl random password token certificate tls ssl hash crypto", "openssl rand -base64 24"),
+        (9, "last  /  w  /  who", "Login & session audit", "'w' shows currently logged-in users and their active commands; 'last' shows reboot/login history", "last w who users logged in session history audit reboot security", "last -n 15"),
+
+        # ── PAGE 10: Git & Developer Workflow ──
+        (10, "gs  /  gd  /  gds", "Status & code diffs", "gs = compact branch status (git status -sb); gd = unstaged diff; gds = staged diff (--staged)", "git status diff changes modified staged unstaged inspect compare review", "gs"),
+        (10, "ga <file>  /  gaa", "Stage changes for commit", "ga <file> stages specific files; gaa stages all modified, new, and deleted files (git add --all)", "git add stage all index track file prepare commit", "gaa"),
+        (10, 'gc "msg"  /  gca', "Commit & amend history", 'gc "msg" commits staged changes; gca amends the previous commit (git commit --amend)', "git commit message amend fix undo last history save", 'gc ""'),
+        (10, "gco  /  gsw  /  gb", "Branch switch & management", "gco = git checkout; gsw = git switch branch ('gsw -c new' creates); gb = list/delete branches", "git branch checkout switch create list head change", "gsw "),
+        (10, "gl  /  gp  /  gpl", "Log graph, push & pull", "gl = 15-commit graph log; gp = git push; gpl = safe fast-forward pull (git pull --ff-only)", "git log history graph tree commits push pull sync remote fetch update", "gl"),
+        (10, "gst  /  gstp", "Stash uncommitted work", "gst shelves uncommitted changes cleanly; gstp pops the stashed changes back (git stash pop)", "git stash pop save shelve temporary hide restore wip undo", "gst"),
+        (10, "git clone <url>", "Clone remote repository", "Downloads a full Git repository from GitHub/GitLab ('git clone --depth 1 <url>' for shallow clone)", "git clone download repo github gitlab remote init", "git clone "),
+        (10, "git restore / git reset", "Discard or unstage changes", "'git restore <f>' discards unstaged edits; 'git restore --staged <f>' unstages without losing work", "git restore reset unstage discard undo revert file head", "git restore "),
+        (10, "git merge / git rebase", "Combine branch histories", "'git merge <branch>' joins branches; 'git rebase -i HEAD~3' cleans up or squashes recent commits", "git merge rebase squash interactive history branch combine", "git merge "),
+        (10, "git blame / git show", "Inspect line author & commit", "'git blame <file>' shows who wrote each line; 'git show <hash>' displays a specific commit's diff", "git blame show author commit line history inspect debug", "git show "),
+        (10, "python3 -m <mod>", "Python interpreter & tools", "'python3 -m http.server 8000' serves current folder over HTTP; 'python3 -m venv .venv' creates venv", "python3 python venv http server pip script run dev", "python3 "),
+        (10, "gcc / g++ / make", "Compile C/C++ & build", "'gcc -O2 -Wall main.c -o app' compiles C code; 'make -j$(nproc)' builds Makefile projects in parallel", "gcc g++ clang make cmake compile build c cpp binary", "make -j(nproc)"),
+        (10, "ldd <bin> / objdump -d", "Inspect ELF binaries & libs", "'ldd <bin>' lists shared libraries (.so) required by an executable; 'objdump -d' disassembles code", "ldd objdump nm readelf binary shared library so disassemble debug", "ldd "),
+        (10, "man <cmd>  /  whatis", "Linux manual pages", "'man <cmd>' opens full reference manual; 'whatis <cmd>' prints one-line summary; 'apropos <kw>' searches", "man manual help documentation reference whatis apropos info", "man "),
+
+        # ── PAGE 11: Shell, Environment, Notes & OMP AI ──
+        (11, "cmds [query]  /  ??", "Command & Search Table", "'cmds <word>' searches all 2,200+ commands; 'cmds 1..12' views page; '??' / 'cmds -i' opens live TUI", "cmds keys ? ?? help search table interactive fuzzy pages linux reference", "cmds -i"),
+        (11, "Ctrl + y (in prompt)", "Copy command line", "Copies your currently typed Fish command line directly to Wayland clipboard (wl-copy)", "copy commandline prompt clipboard yank terminal text wl-copy", "Ctrl+y"),
+        (11, "memo [text]", "Terminal scratchpad & todo", "'memo' views notes; 'memo <text>' adds note; 'memo done <N>' removes #N; 'memo clear' wipes", "memo note todo task list scratchpad reminder add done remove clear write", "memo "),
+        (11, "chill", "Anime quote & time card", "Prints a lowkey anime quote (Frieren, Bebop, Hyouka, Mushishi, Yuru Camp) with neko art & time", "chill anime quote wibu lofi neko card relax", "chill"),
+        (11, "omp  /  omp -c  /  -r", "Launch OMP AI assistant", "'omp' starts AI coding session; 'omp -c' continues last session; 'omp -r' opens session picker", "omp ai coding assistant agent launch continue resume session chat terminal", "omp"),
+        (11, "/model  /  Alt + M", "Switch AI model & roles", "Inside omp: /model or Alt+M configures role models; Alt+P picks session model; Ctrl+P cycles", "omp ai model switch change provider claude gemini gpt role default smol slow", "omp models"),
+        (11, "Shift + Tab (in omp)", "Cycle AI thinking level", "Cycles reasoning effort inside omp (minimal → low → medium → high → xhigh → max → auto)", "omp ai thinking reasoning effort depth level shift+tab ultrathink", "omp --thinking high"),
+        (11, "omp models [find <q>]", "List & search AI models", "Lists all available AI providers & models from shell, or filters with 'omp models find <q>'", "omp models list search find catalog provider available cli", "omp models find "),
+        (11, "reload  /  c  /  path", "Reload Fish, clear & PATH", "'reload' re-sources Fish config; 'c' clears terminal; 'path' prints each directory in $PATH", "reload source fish config clear cls path environment", "reload"),
+        (11, "history  /  Ctrl + r", "Search command history", "Press Ctrl+r in Fish to fuzzy-search past commands, or run 'history' to list recent executions", "history ctrl+r search past commands recall shell", "history | head -n 30"),
+        (11, "which -a / type <cmd>", "Locate command or function", "'which -a <cmd>' shows executable paths; 'type <cmd>' reveals if it is a function, abbr, or binary", "which type commandv locate binary path function alias definition", "type "),
+        (11, "env  /  set -gx <K> <V>", "Environment variables", "'env' lists all exported variables; 'set -gx VAR val' exports a variable in Fish ('set -Ux' universal)", "env set export variable environment shell config fish", "env | sort"),
+        (11, "xdg-open <file/url>", "Open in default GUI app", "Opens any file, folder (xdg-open .), PDF, image, or URL in your default desktop application", "xdg-open open gui browser file manager pdf image url", "xdg-open ."),
+        (11, "wl-copy / wl-paste", "CLI clipboard pipe", "Pipe output into 'wl-copy' (or 'xclip -sel clip') to copy to clipboard; 'wl-paste' prints clipboard", "wl-copy wl-paste xclip clipboard copy paste pipe terminal", "wl-paste"),
+        (11, "wpctl / pactl", "PipeWire audio control", "'wpctl status' lists audio sinks/mics; 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+' adjusts volume", "wpctl pactl pipewire pulseaudio volume audio sound speaker mic mute", "wpctl status"),
+    ]
+
+    cat_lookup = {cid: (cshort, cname) for cid, cshort, cname, _ in CATEGORIES}
+    entries: list[CmdEntry] = []
+    for cid, cmd_s, desc_s, feat_s, tags_s, snip_s in raw:
+        cshort, cname = cat_lookup[cid]
+        # Extract primary binary name for man lookup if applicable
+        first_tok = snip_s.strip().split()[0] if snip_s.strip() else ""
+        man_target = first_tok if re.match(r"^[a-z0-9._-]+$", first_tok) else ""
+        entries.append(
+            CmdEntry(
+                cat_id=cid,
+                cat_short=cshort,
+                category=cname,
+                cmd=cmd_s,
+                desc=desc_s,
+                features=feat_s,
+                tags=tags_s,
+                snippet=snip_s,
+                man_cmd=man_target,
+            )
+        )
+    return entries
+
+
+CURATED_CATALOG: list[CmdEntry] = _build_curated_catalog()
+
+# ── Dynamic System-Wide Linux Command Index (Page 12) ────────────────────────
+
+CACHE_PATH = Path.home() / ".cache" / "chill_cmds_sys_v1.json"
+
+
+def _load_system_commands() -> list[CmdEntry]:
+    """Loads all installed Linux commands from man/whatis + $PATH (cached for 24h)."""
+    try:
+        if CACHE_PATH.is_file() and (time.time() - CACHE_PATH.stat().st_mtime) < 86400:
+            data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+            return [
+                CmdEntry(
+                    cat_id=12,
+                    cat_short="Linux A-Z",
+                    category="Page 12 · All System Commands (A–Z)",
+                    cmd=row[0],
+                    desc=row[1],
+                    features=row[2],
+                    tags=row[3],
+                    snippet=row[0] + " ",
+                    man_cmd=row[0],
+                )
+                for row in data
+            ]
+    except Exception:
+        pass
+
+    # Discover real executable names in standard PATH directories
+    exec_names: set[str] = set()
+    path_dirs = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin").split(":")
+    for d in path_dirs:
+        p = Path(d)
+        if not p.is_dir():
+            continue
+        try:
+            for item in p.iterdir():
+                name = item.name
+                if len(name) >= 2 and re.match(r"^[a-zA-Z0-9._+-]+$", name):
+                    exec_names.add(name)
+        except Exception:
+            continue
+
+    # Exclude commands already highlighted in our curated catalog
+    curated_primary: set[str] = set()
+    for e in CURATED_CATALOG:
+        for tok in re.split(r"[\s/|]+", e.cmd):
+            if tok and re.match(r"^[a-zA-Z0-9._-]+$", tok):
+                curated_primary.add(tok)
+
+    rows_map: dict[str, tuple[str, str, str, str]] = {}
+    try:
+        proc = subprocess.run(
+            ["whatis", "-s", "1,8", "-w", "*"],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+            check=False,
+        )
+        for line in proc.stdout.splitlines():
+            # Format: "cmd (1) - short description"
+            m = re.match(r"^([a-zA-Z0-9._+-]+)\s+\(([18][a-zA-Z]*)\)\s+-\s+(.+)$", line.strip())
+            if not m:
+                continue
+            name, sec, summary = m.group(1), m.group(2), m.group(3).strip()
+            if name not in exec_names or name in curated_primary or name in rows_map:
+                continue
+            if name.startswith("systemd-") and len(name) > 26:
+                continue
+            sec_label = "Admin/System cmd" if sec.startswith("8") else "Linux CLI tool"
+            short_desc = pad_or_trunc(summary[:1].upper() + summary[1:], 24).strip()
+            feat = f"{summary}  (run 'man {name}' or '{name} --help')"
+            tags = f"linux system {sec_label.lower()} {name.lower()} " + " ".join(_tokenize_words(summary)[:10])
+            rows_map[name] = (name, short_desc, feat, tags)
+    except Exception:
+        pass
+
+    sorted_rows = [rows_map[k] for k in sorted(rows_map.keys(), key=str.lower)]
+    try:
+        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_PATH.write_text(json.dumps(sorted_rows, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+    return [
+        CmdEntry(
+            cat_id=12,
+            cat_short="Linux A-Z",
+            category="Page 12 · All System Commands (A–Z)",
+            cmd=row[0],
+            desc=row[1],
+            features=row[2],
+            tags=row[3],
+            snippet=row[0] + " ",
+            man_cmd=row[0],
+        )
+        for row in sorted_rows
+    ]
+
+
+# ── Synonym & Feature Intent Expansion ───────────────────────────────────────
+
+SYNONYMS: dict[str, list[str]] = {
+    "close": ["delete", "close", "remove", "kill", "quit", "exit", "x"],
+    "delete": ["delete", "remove", "trash", "del", "rm", "close", "clear", "shred"],
+    "remove": ["remove", "delete", "trash", "del", "rm", "close", "done", "dnf"],
+    "erase": ["delete", "remove", "trash", "clear", "shred"],
+    "kill": ["kill", "pkill", "killall", "delete", "close", "terminate", "stop"],
+    "pane": ["split", "pane", "window", "sector", "tmux"],
+    "window": ["split", "pane", "window", "tab", "sector"],
+    "divide": ["split", "pane", "vertical", "horizontal"],
+    "screen": ["screenshot", "printscreen", "flameshot", "clear", "split", "zoom", "xrandr"],
+    "shot": ["screenshot", "printscreen", "flameshot", "capture"],
+    "snip": ["screenshot", "printscreen", "flameshot", "capture"],
+    "paste": ["clipboard", "copyq", "wl-paste", "copy", "super+v"],
+    "copy": ["copy", "clipboard", "copyq", "wl-copy", "backup", "cp", "scp", "rsync", "flameshot"],
+    "unzip": ["extract", "unzip", "archive", "zip", "decompress", "unpack"],
+    "unrar": ["extract", "unrar", "rar", "archive", "unpack", "7z"],
+    "untar": ["extract", "tar", "archive", "unpack"],
+    "compress": ["extract", "archive", "zip", "tar", "zstd", "gzip", "xz", "7z"],
+    "folder": ["folder", "directory", "dir", "cd", "mkcd", "mkdir", "up", "ll", "tree"],
+    "dir": ["folder", "directory", "dir", "cd", "mkcd", "mkdir", "up", "ll", "tree"],
+    "directory": ["folder", "directory", "dir", "cd", "mkcd", "mkdir", "up", "ll", "tree"],
+    "navigate": ["move", "focus", "cd", "up", "switch", "tab", "split"],
+    "fullscreen": ["zoom", "stack", "maximize", "alt+z"],
+    "maximize": ["zoom", "stack", "maximize", "alt+z"],
+    "admin": ["sudo", "root", "privilege", "su", "wheel"],
+    "root": ["sudo", "root", "privilege", "su"],
+    "internet": ["network", "myip", "ports", "ip", "ping", "nmcli", "curl"],
+    "wifi": ["wifi", "nmcli", "nmtui", "rfkill", "network", "wireless"],
+    "bluetooth": ["bluetooth", "bluetoothctl", "rfkill", "audio"],
+    "sound": ["audio", "volume", "wpctl", "pactl", "pipewire", "speaker", "mic"],
+    "audio": ["audio", "volume", "wpctl", "pactl", "pipewire", "speaker", "mic"],
+    "volume": ["volume", "audio", "wpctl", "pactl", "pipewire"],
+    "storage": ["disk", "df", "du", "lsblk", "mount", "btrfs", "space", "size", "backup"],
+    "memory": ["ram", "free", "memory", "swap", "swapon", "top", "vmstat"],
+    "todo": ["memo", "note", "task", "scratchpad"],
+    "notes": ["memo", "note", "todo", "scratchpad"],
+    "viet": ["vietnamese", "fcitx5", "telex", "language", "input"],
+    "vn": ["vietnamese", "fcitx5", "telex", "language", "input"],
+    "llm": ["omp", "ai", "model", "models", "thinking"],
+    "chatgpt": ["omp", "ai", "model", "gpt"],
+    "claude": ["omp", "ai", "model", "claude"],
+    "gemini": ["omp", "ai", "model", "gemini"],
+    "win": ["super", "win+v", "super+v", "super+space"],
+    "undo": ["amend", "gca", "stash", "gst", "restore", "reset", "trash", "backup", "history"],
+    "install": ["install", "dnf", "flatpak", "am", "rpm", "package"],
+    "update": ["update", "upgrade", "dnf", "flatpak", "am", "fwupdmgr"],
+    "service": ["systemctl", "service", "daemon", "journalctl", "systemd"],
+    "log": ["journalctl", "dmesg", "tail", "less", "gl", "log", "logs"],
+    "permission": ["chmod", "chown", "getfacl", "setfacl", "selinux", "sudo", "permissions"],
+    "encrypt": ["gpg", "openssl", "ssh", "sha256sum", "security", "crypto"],
+}
+
+STOP_WORDS = {
+    "a", "an", "the", "to", "for", "in", "on", "of", "by", "with",
+    "how", "do", "i", "my", "can", "and", "or", "is", "in", "at",
+}
+
+
+@dataclass
+class SearchHit:
+    entry: CmdEntry
+    score: float
+    matched_terms: list[str]
+    matched_tags: list[str]
+
+
+def _tokenize_words(text: str) -> list[str]:
+    return [w for w in re.split(r"[^a-z0-9+#?._-]+", text.lower()) if w]
+
+
+def get_full_catalog(include_system: bool = True) -> list[CmdEntry]:
+    if not include_system:
+        return CURATED_CATALOG
+    return CURATED_CATALOG + _load_system_commands()
+
+
+def search_catalog(
+    query: str,
+    cat_filter: int = 0,
+    preserve_category_order: bool = False,
+    include_system: bool = True,
+    limit: int = 0,
+) -> list[SearchHit]:
+    all_entries = get_full_catalog(include_system=include_system or cat_filter == 12)
+    pool = [e for e in all_entries if cat_filter == 0 or e.cat_id == cat_filter]
+    raw_q = query.strip().lower()
+    if not raw_q:
+        hits = [SearchHit(e, 100.0, [], []) for e in pool]
+        return hits[:limit] if limit > 0 else hits
+
+    raw_tokens = [t.lstrip("#@") for t in raw_q.split() if t.lstrip("#@")]
+    if not raw_tokens:
+        hits = [SearchHit(e, 100.0, [], []) for e in pool]
+        return hits[:limit] if limit > 0 else hits
+
+    filtered = [t for t in raw_tokens if t not in STOP_WORDS]
+    tokens = filtered if filtered else raw_tokens
+
+    results: list[SearchHit] = []
+
+    for entry in pool:
+        cmd_l = entry.cmd.lower()
+        desc_l = entry.desc.lower()
+        feat_l = entry.features.lower()
+        cat_l = entry.category.lower()
+        tags_list = entry.tags.lower().split()
+        cmd_words = _tokenize_words(cmd_l)
+        desc_words = _tokenize_words(desc_l)
+        feat_words = _tokenize_words(feat_l)
+
+        total_score = 0.0
+        matched_tokens_count = 0
+        highlight_terms: list[str] = []
+        hit_tags: list[str] = []
+
+        # Curated entries (Pages 1-11) receive a baseline priority boost over raw manpages
+        is_curated = entry.cat_id <= 11
+        curated_boost = 28.0 if is_curated else 0.0
+
+        if len(tokens) > 1:
+            if raw_q in cmd_l:
+                total_score += 140.0
+            elif raw_q in desc_l:
+                total_score += 110.0
+            elif raw_q in feat_l or raw_q in entry.tags.lower():
+                total_score += 85.0
+
+        for tok in tokens:
+            tok_score = 0.0
+            expanded = [tok] + [c for c in SYNONYMS.get(tok, []) if c != tok and c not in tokens]
+            best_variant = tok
+            for idx, cand in enumerate(expanded):
+                weight = 1.0 if idx == 0 else 0.82
+                s = 0.0
+
+                if cand == cmd_l or cand in cmd_words:
+                    s = max(s, 135.0 * weight)
+                elif any(w.startswith(cand) for w in cmd_words):
+                    s = max(s, 108.0 * weight)
+                elif cand in cmd_l:
+                    s = max(s, 85.0 * weight)
+
+                if cand in desc_words:
+                    s = max(s, 100.0 * weight)
+                elif any(w.startswith(cand) for w in desc_words):
+                    s = max(s, 85.0 * weight)
+                elif cand in desc_l:
+                    s = max(s, 70.0 * weight)
+
+                if cand in tags_list:
+                    s = max(s, 95.0 * weight)
+                    if cand not in hit_tags and cand not in ("linux", "system", "cli", "tool"):
+                        hit_tags.append(cand)
+                elif any(t.startswith(cand) for t in tags_list):
+                    s = max(s, 78.0 * weight)
+                    for t in tags_list:
+                        if t.startswith(cand) and t not in hit_tags and t not in ("linux", "system", "cli", "tool"):
+                            hit_tags.append(t)
+                            break
+
+                if cand in feat_words:
+                    s = max(s, 72.0 * weight)
+                elif any(w.startswith(cand) for w in feat_words):
+                    s = max(s, 60.0 * weight)
+                elif cand in feat_l:
+                    s = max(s, 48.0 * weight)
+
+                if cand in cat_l:
+                    s = max(s, 52.0 * weight)
+
+                if s > tok_score:
+                    tok_score = s
+                    best_variant = cand
+
+            # Fuzzy fallback (checked on curated catalog or command names for speed & precision)
+            if tok_score == 0.0 and len(tok) >= 3:
+                candidate_words = (cmd_words + desc_words + tags_list) if is_curated else cmd_words
+                best_ratio = 0.0
+                best_word = ""
+                for w in candidate_words:
+                    if abs(len(w) - len(tok)) > 3:
+                        continue
+                    ratio = difflib.SequenceMatcher(None, tok, w).ratio()
+                    if ratio > best_ratio:
+                        best_ratio = ratio
+                        best_word = w
+                if best_ratio >= 0.74:
+                    tok_score = 42.0 * best_ratio
+                    best_variant = best_word
+
+            if tok_score > 0.0:
+                matched_tokens_count += 1
+                total_score += tok_score
+                if best_variant not in highlight_terms:
+                    highlight_terms.append(best_variant)
+                if tok not in highlight_terms:
+                    highlight_terms.append(tok)
+
+        if matched_tokens_count == 0:
+            continue
+
+        total_score += curated_boost
+        coverage = matched_tokens_count / len(tokens)
+        if matched_tokens_count == len(tokens):
+            total_score += 500.0 * len(tokens)
+        else:
+            total_score *= coverage * 0.55
+
+        results.append(
+            SearchHit(
+                entry=entry,
+                score=total_score,
+                matched_terms=highlight_terms,
+                matched_tags=hit_tags[:4],
+            )
+        )
+
+    full_threshold = 500.0 * len(tokens)
+    full_matches = [r for r in results if r.score >= full_threshold]
+    if full_matches:
+        results = full_matches
+
+    if preserve_category_order:
+        results.sort(key=lambda r: (r.entry.cat_id, -r.score))
+    else:
+        results.sort(key=lambda r: (-r.score, r.entry.cat_id, r.entry.cmd))
+
+    return results[:limit] if limit > 0 else results
+
+
+# ── Display Width, Clipboard & State Helpers ─────────────────────────────────
+
+
+def cell_width(text: str) -> int:
+    w = 0
+    for ch in text:
+        if unicodedata.combining(ch):
+            continue
+        eaw = unicodedata.east_asian_width(ch)
+        w += 2 if eaw in ("W", "F") else 1
+    return w
+
+
+def pad_or_trunc(text: str, width: int) -> str:
+    if width <= 0:
+        return ""
+    cur = 0
+    out: list[str] = []
+    for ch in text:
+        cw = 0 if unicodedata.combining(ch) else (2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1)
+        if cur + cw > width:
+            if width >= 2 and cur == width - 1:
+                out.append("…")
+                cur += 1
+            elif width >= 2 and out:
+                out[-1] = "…"
+            break
+        out.append(ch)
+        cur += cw
+    if cur < width:
+        out.append(" " * (width - cur))
+    return "".join(out)
+
+
+def copy_to_clipboard(text: str) -> bool:
+    payload = text.encode("utf-8")
+    for cmd in (["wl-copy"], ["xclip", "-selection", "clipboard"], ["copyq", "copy", "-"]):
+        if shutil.which(cmd[0]):
+            try:
+                subprocess.run(
+                    cmd,
+                    input=payload,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5,
+                    check=True,
+                )
+                return True
+            except Exception:
+                continue
+    return False
+
+
+LAST_PAGE_FILE = Path("/tmp/.chill_cmds_last_page")
+
+
+def _read_last_page() -> int:
+    try:
+        val = int(LAST_PAGE_FILE.read_text().strip())
+        return val if 1 <= val <= 12 else 1
+    except Exception:
+        return 1
+
+
+def _write_last_page(page: int) -> None:
+    try:
+        LAST_PAGE_FILE.write_text(str(page))
+    except Exception:
+        pass
+
+
+# ── ANSI CLI Renderer (Multi-Page + Search) ──────────────────────────────────
+
+C_PINK = "\x1b[38;2;245;194;231m"
+C_MAUVE = "\x1b[1;38;2;203;166;247m"
+C_BLUE = "\x1b[1;38;2;137;180;250m"
+C_TEAL = "\x1b[1;38;2;148;226;213m"
+C_GREEN = "\x1b[1;38;2;166;227;161m"
+C_YELLOW = "\x1b[38;2;249;226;175m"
+C_PEACH = "\x1b[1;4;38;2;250;179;135m"
+C_RED = "\x1b[1;38;2;243;139;168m"
+C_TEXT = "\x1b[38;2;205;214;244m"
+C_SUB = "\x1b[38;2;166;173;200m"
+C_DIM = "\x1b[38;2;108;112;134m"
+C_TAG = "\x1b[38;2;137;220;235m"
+C_BG_PILL = "\x1b[1;38;2;24;24;37;48;2;203;166;247m"
+C_RESET = "\x1b[0m"
+
+
+def highlight_ansi(text: str, terms: list[str], base_color: str) -> str:
+    if not terms:
+        return f"{base_color}{text}{C_RESET}"
+    clean_terms = sorted({t for t in terms if len(t) >= 2}, key=len, reverse=True)
+    if not clean_terms:
+        return f"{base_color}{text}{C_RESET}"
+    pattern = re.compile("(" + "|".join(re.escape(t) for t in clean_terms) + ")", re.IGNORECASE)
+    parts = pattern.split(text)
+    out: list[str] = [base_color]
+    for idx, part in enumerate(parts):
+        if idx % 2 == 1:
+            out.append(f"{C_PEACH}{part}{C_RESET}{base_color}")
+        else:
+            out.append(part)
+    out.append(C_RESET)
+    return "".join(out)
+
+
+def _print_page_bar_ansi(active_page: int) -> None:
+    line1_parts: list[str] = []
+    line2_parts: list[str] = []
+    for cid, cshort, _, _ in CATEGORIES[1:]:
+        pill = f" {cid}:{cshort} "
+        if cid == active_page:
+            s = f"{C_BG_PILL}{pill}{C_RESET}"
+        else:
+            s = f"{C_DIM}[{C_TEXT}{cid}{C_DIM}:{C_SUB}{cshort}{C_DIM}]{C_RESET}"
+        if cid <= 6:
+            line1_parts.append(s)
+        else:
+            line2_parts.append(s)
+    print("  " + " ".join(line1_parts))
+    print("  " + " ".join(line2_parts))
+
+
+def render_pages_index() -> int:
+    sys_cmds = _load_system_commands()
+    total_all = len(CURATED_CATALOG) + len(sys_cmds)
+    print()
+    print(
+        f"  {C_PINK}( ˶ˆ꒳ˆ˵ ){C_RESET} {C_MAUVE}⟡ Linux & Custom Command Table — 12-Page Directory{C_RESET} "
+        f"{C_DIM}({total_all} total commands){C_RESET}"
+    )
+    print(f"  {C_DIM}{'━' * 98}{C_RESET}")
+    print(
+        f"  {C_TEAL}{'PAGE CMD':<14}{C_RESET} │ {C_PINK}{'CATEGORY / PAGE TITLE':<34}{C_RESET} │ "
+        f"{C_YELLOW}{'ITEMS':<7}{C_RESET} │ {C_BLUE}TOPICS COVERED{C_RESET}"
+    )
+    print(f"  {C_DIM}{'─' * 15}┼{'─' * 36}┼{'─' * 9}┼{'─' * 35}{C_RESET}")
+    for cid, _, cname, ctopics in CATEGORIES[1:]:
+        count = len(sys_cmds) if cid == 12 else sum(1 for e in CURATED_CATALOG if e.cat_id == cid)
+        cmd_str = f"cmds {cid}"
+        print(
+            f"  {C_YELLOW}{cmd_str:<14}{C_RESET} {C_DIM}│{C_RESET} "
+            f"{C_TEXT}{cname:<34}{C_RESET} {C_DIM}│{C_RESET} "
+            f"{C_GREEN}{count:>5}{C_RESET}   {C_DIM}│{C_RESET} {C_SUB}{ctopics}{C_RESET}"
+        )
+    print(f"  {C_DIM}{'━' * 98}{C_RESET}")
+    print(
+        f"  {C_TEAL}Usage:{C_RESET} {C_YELLOW}cmds 1..12{C_RESET} {C_DIM}(view page){C_RESET} · "
+        f"{C_YELLOW}cmds next{C_RESET}/{C_YELLOW}prev{C_RESET} · "
+        f"{C_YELLOW}cmds all{C_RESET} {C_DIM}(all curated){C_RESET} · "
+        f"{C_YELLOW}cmds <keyword>{C_RESET} {C_DIM}(search){C_RESET} · "
+        f"{C_YELLOW}??{C_RESET} / {C_YELLOW}Alt+/{C_RESET} {C_DIM}(live TUI){C_RESET}\n"
+    )
+    return 0
+
+
+def render_cli(query: str, page: int = 1, show_all_curated: bool = False, subpage: int = 1) -> int:
+    cols = shutil.get_terminal_size((108, 32)).columns
+    is_search = bool(query.strip())
+
+    table_w = max(56, min(cols - 4, 114))
+    w_cmd = 22
+    w_desc = 24
+    w_feat = max(20, table_w - w_cmd - w_desc - 6)
+    compact_mode = cols < 88
+
+    if is_search:
+        hits = search_catalog(query, cat_filter=0, preserve_category_order=False, include_system=True, limit=35)
+    elif show_all_curated:
+        hits = search_catalog("", cat_filter=0, preserve_category_order=True, include_system=False)
+    else:
+        _write_last_page(page)
+        hits = search_catalog("", cat_filter=page, preserve_category_order=True, include_system=(page == 12))
+
+    # Sub-paginate Page 12 in CLI mode so 2,000 commands don't flood the terminal
+    total_page_hits = len(hits)
+    page12_per_page = 40
+    total_subpages = 1
+    if not is_search and not show_all_curated and page == 12:
+        total_subpages = max(1, (total_page_hits + page12_per_page - 1) // page12_per_page)
+        subpage = max(1, min(subpage, total_subpages))
+        start_i = (subpage - 1) * page12_per_page
+        hits = hits[start_i : start_i + page12_per_page]
+
+    sys_count = len(_load_system_commands())
+    grand_total = len(CURATED_CATALOG) + sys_count
+
+    print()
+    if is_search:
+        print(
+            f"  {C_PINK}( ˶ˆ꒳ˆ˵ ){C_RESET} {C_MAUVE}⟡ Linux & Custom Command Search:{C_RESET} "
+            f"{C_PEACH}{query.strip()}{C_RESET} {C_DIM}· showing {len(hits)} top matches out of {grand_total} commands{C_RESET}"
+        )
+    elif show_all_curated:
+        print(
+            f"  {C_PINK}( ˶ˆ꒳ˆ˵ ){C_RESET} {C_MAUVE}⟡ Complete Curated Command Table (Pages 1–11 · {len(hits)} commands){C_RESET} "
+            f"{C_DIM}(+ {sys_count} system cmds on {C_TEAL}cmds 12{C_DIM}){C_RESET}"
+        )
+    else:
+        _, _, page_title, page_desc = CATEGORIES[page]
+        sub_lbl = f" (Subpage {subpage}/{total_subpages} · 'cmds 12 {subpage + 1}')" if page == 12 else ""
+        print(
+            f"  {C_PINK}( ˶ˆ꒳ˆ˵ ){C_RESET} {C_MAUVE}⟡ {page_title}{sub_lbl}{C_RESET} "
+            f"{C_DIM}— {page_desc}{C_RESET}"
+        )
+        _print_page_bar_ansi(page)
+
+    if compact_mode:
+        rule = "━" * table_w
+        div = "─" * table_w
+        print(f"  {C_DIM}{rule}{C_RESET}")
+    else:
+        rule = "━" * (w_cmd + w_desc + w_feat + 6)
+        div_head = f"{'─' * (w_cmd + 1)}┼{'─' * (w_desc + 2)}┼{'─' * (w_feat + 1)}"
+        div_cat = f"{'─' * (w_cmd + 1)}┴{'─' * (w_desc + 2)}┴{'─' * (w_feat + 1)}"
+        print(f"  {C_DIM}{rule}{C_RESET}")
+        print(
+            f"  {C_TEAL}{pad_or_trunc('COMMAND / SHORTCUT', w_cmd)}{C_RESET} {C_DIM}│{C_RESET} "
+            f"{C_PINK}{pad_or_trunc('DESCRIPTION', w_desc)}{C_RESET} {C_DIM}│{C_RESET} "
+            f"{C_BLUE}FEATURES & HOW TO USE{C_RESET}"
+        )
+        print(f"  {C_DIM}{div_head}{C_RESET}")
+
+    if not hits:
+        print(
+            f"  {C_RED}( -_- ) No commands matched '{query}'{C_RESET}\n"
+            f"  {C_SUB}Try features: {C_TEAL}cmds split{C_SUB}, {C_TEAL}cmds copy{C_SUB}, "
+            f"{C_TEAL}cmds screenshot{C_SUB}, {C_TEAL}cmds firewall{C_SUB}, {C_TEAL}cmds disk{C_SUB}, "
+            f"{C_TEAL}cmds service{C_SUB}, {C_TEAL}cmds pages{C_RESET}"
+        )
+        print(f"  {C_DIM}{rule}{C_RESET}\n")
+        return 1
+
+    current_cat = ""
+    for idx, hit in enumerate(hits):
+        e = hit.entry
+        if not is_search and e.category != current_cat:
+            if current_cat:
+                print(f"  {C_DIM}{div if compact_mode else div_cat}{C_RESET}")
+            print(f"  {C_MAUVE}▸ {e.category}{C_RESET}")
+            current_cat = e.category
+        elif is_search and idx == 0:
+            print(f"  {C_MAUVE}▸ Top Matches Across All 12 Pages (ranked by relevance){C_RESET}")
+
+        cmd_pad = pad_or_trunc(e.cmd, w_cmd)
+        desc_pad = pad_or_trunc(e.desc, w_desc)
+        cmd_s = highlight_ansi(cmd_pad, hit.matched_terms, C_YELLOW)
+        desc_s = highlight_ansi(desc_pad, hit.matched_terms, C_TEXT)
+        feat_s = highlight_ansi(e.features, hit.matched_terms, C_SUB)
+
+        tag_suffix = ""
+        if is_search:
+            cat_badge = f"{C_DIM}[P{e.cat_id}:{e.cat_short}]{C_RESET}"
+            tags_str = " ".join(f"{C_TAG}#{t}{C_RESET}" for t in hit.matched_tags)
+            tag_suffix = f" {cat_badge}" + (f" {tags_str}" if tags_str else "")
+
+        if compact_mode:
+            print(f"  {cmd_s} {C_DIM}·{C_RESET} {desc_s}{tag_suffix}")
+            print(f"    {C_DIM}↳{C_RESET} {feat_s}")
+        else:
+            print(f"  {cmd_s} {C_DIM}│{C_RESET} {desc_s} {C_DIM}│{C_RESET} {feat_s}{tag_suffix}")
+
+    print(f"  {C_DIM}{rule}{C_RESET}")
+    if not is_search and not show_all_curated:
+        next_p = (page % 12) + 1
+        prev_p = 12 if page == 1 else page - 1
+        print(
+            f"  {C_MAUVE}⟡ Page {page}/12{C_RESET} {C_DIM}·{C_RESET} "
+            f"{C_TEAL}cmds {next_p}{C_RESET} {C_DIM}(or {C_TEAL}cmds next{C_DIM} / {C_TEAL}cmds prev{C_DIM}){C_RESET} · "
+            f"{C_TEAL}cmds pages{C_RESET} {C_DIM}(directory){C_RESET} · "
+            f"{C_TEAL}cmds all{C_RESET} · "
+            f"{C_TEAL}cmds <search>{C_RESET} · "
+            f"{C_PINK}??{C_RESET}/{C_PINK}Alt+/{C_RESET} {C_DIM}(live TUI){C_RESET}"
+        )
+    print()
+    return 0
+
+
+# ── Interactive Multi-Page & Live-Search TUI (Curses) ────────────────────────
+
+
+def _draw_highlighted_curses(
+    stdscr: curses.window,
+    y: int,
+    x: int,
+    text: str,
+    max_w: int,
+    terms: list[str],
+    base_attr: int,
+    hl_attr: int,
+) -> None:
+    if max_w <= 0:
+        return
+    clipped = pad_or_trunc(text, max_w)
+    clean_terms = sorted({t for t in terms if len(t) >= 2}, key=len, reverse=True)
+    if not clean_terms:
+        try:
+            stdscr.addstr(y, x, clipped, base_attr)
+        except curses.error:
+            pass
+        return
+
+    pattern = re.compile("(" + "|".join(re.escape(t) for t in clean_terms) + ")", re.IGNORECASE)
+    parts = pattern.split(clipped)
+    cur_x = x
+    for idx, part in enumerate(parts):
+        if not part:
+            continue
+        attr = hl_attr if (idx % 2 == 1) else base_attr
+        try:
+            stdscr.addstr(y, cur_x, part, attr)
+        except curses.error:
+            pass
+        cur_x += cell_width(part)
+
+
+def _open_manpage_modal(stdscr: curses.window, entry: CmdEntry) -> bool:
+    target = entry.man_cmd
+    if not target:
+        first = entry.cmd.strip().split()[0]
+        if re.match(r"^[a-zA-Z0-9._-]+$", first):
+            target = first
+    if not target:
+        return False
+
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        has_man = subprocess.run(
+            ["man", "-w", target],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode == 0
+        if has_man:
+            subprocess.run(["man", target], check=False)
+        else:
+            subprocess.run(
+                ["/usr/bin/fish", "-c", f"{target} --help 2>&1 | less -R"],
+                check=False,
+            )
+    except Exception:
+        pass
+    finally:
+        curses.reset_prog_mode()
+        stdscr.keypad(True)
+        curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
+        stdscr.clear()
+        stdscr.refresh()
+    return True
+
+
+def run_interactive_tui(
+    initial_query: str = "",
+    initial_page: int = 1,
+    out_file: str | None = None,
+) -> int:
+    selected_output: list[str] = []
+
+    def _tui(stdscr: curses.window) -> None:
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        stdscr.keypad(True)
+        curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
+
+        curses.start_color()
+        curses.use_default_colors()
+        if curses.COLORS >= 256:
+            curses.init_pair(1, 218, -1)  # Pink
+            curses.init_pair(2, 183, -1)  # Mauve
+            curses.init_pair(3, 117, -1)  # Blue / Sky
+            curses.init_pair(4, 116, -1)  # Teal
+            curses.init_pair(5, 223, -1)  # Yellow
+            curses.init_pair(6, 253, -1)  # Text
+            curses.init_pair(7, 244, -1)  # Dim
+            curses.init_pair(8, 216, -1)  # Peach (highlight)
+            curses.init_pair(9, 151, -1)  # Green
+            curses.init_pair(10, 211, -1)  # Red
+            curses.init_pair(11, 255, 237)  # Selected row
+            curses.init_pair(12, 234, 183)  # Active pill
+            curses.init_pair(13, 252, 236)  # Search input box
+        else:
+            curses.init_pair(1, curses.COLOR_MAGENTA, -1)
+            curses.init_pair(2, curses.COLOR_MAGENTA, -1)
+            curses.init_pair(3, curses.COLOR_BLUE, -1)
+            curses.init_pair(4, curses.COLOR_CYAN, -1)
+            curses.init_pair(5, curses.COLOR_YELLOW, -1)
+            curses.init_pair(6, curses.COLOR_WHITE, -1)
+            curses.init_pair(7, curses.COLOR_WHITE, -1)
+            curses.init_pair(8, curses.COLOR_YELLOW, -1)
+            curses.init_pair(9, curses.COLOR_GREEN, -1)
+            curses.init_pair(10, curses.COLOR_RED, -1)
+            curses.init_pair(11, curses.COLOR_BLACK, curses.COLOR_CYAN)
+            curses.init_pair(12, curses.COLOR_BLACK, curses.COLOR_MAGENTA)
+            curses.init_pair(13, curses.COLOR_WHITE, curses.COLOR_BLACK)
+
+        A_PINK = curses.color_pair(1)
+        A_MAUVE = curses.color_pair(2) | curses.A_BOLD
+        A_BLUE = curses.color_pair(3) | curses.A_BOLD
+        A_TEAL = curses.color_pair(4) | curses.A_BOLD
+        A_YELLOW = curses.color_pair(5)
+        A_TEXT = curses.color_pair(6)
+        A_DIM = curses.color_pair(7)
+        A_MATCH = curses.color_pair(8) | curses.A_BOLD | curses.A_UNDERLINE
+        A_GREEN = curses.color_pair(9) | curses.A_BOLD
+        A_RED = curses.color_pair(10) | curses.A_BOLD
+        A_SEL = curses.color_pair(11) | curses.A_BOLD
+        A_SEL_MATCH = curses.color_pair(11) | curses.A_BOLD | curses.A_UNDERLINE
+        A_PILL_ON = curses.color_pair(12) | curses.A_BOLD
+        A_SEARCH_BOX = curses.color_pair(13)
+
+        query = initial_query.strip()
+        cat_filter = 0 if query else initial_page
+        user_locked_page = False
+        sel_idx = 0
+        scroll_top = 0
+        search_locked = bool(query)
+        toast_msg = ""
+        toast_until = 0.0
+        last_copied_cmd = ""
+
+        pill_spans: list[tuple[int, int, int, int]] = []  # (y, x1, x2, cat_id)
+        close_span: tuple[int, int] = (0, 0)
+        row_map: dict[int, int] = {}
+
+        total_all_cmds = len(CURATED_CATALOG) + len(_load_system_commands())
+
+        while True:
+            stdscr.erase()
+            h, w = stdscr.getmaxyx()
+            if h < 12 or w < 44:
+                try:
+                    stdscr.addstr(0, 0, "Window too small", A_RED)
+                except curses.error:
+                    pass
+                stdscr.refresh()
+                ch = stdscr.getch()
+                if ch in (27, ord("q")):
+                    break
+                continue
+
+            is_searching = bool(query.strip())
+            # When typing a search query, search across ALL 12 pages unless user explicitly picked a page while searching
+            effective_cat = cat_filter if (not is_searching or user_locked_page) else 0
+            hits = search_catalog(
+                query,
+                cat_filter=effective_cat,
+                preserve_category_order=not is_searching,
+                include_system=(is_searching or effective_cat in (0, 12)),
+                limit=300 if is_searching else 0,
+            )
+            if not hits:
+                sel_idx = 0
+                scroll_top = 0
+            else:
+                sel_idx = max(0, min(sel_idx, len(hits) - 1))
+
+            # ── Row 0: Title Bar + Total Counter + Close Button ──
+            page_badge = "All 12 Pages" if effective_cat == 0 else CATEGORIES[effective_cat][2]
+            title = f"  ( ˶ˆ꒳ˆ˵ ) ⟡ Command Table · {page_badge} "
+            count_badge = f"({len(hits)} shown / {total_all_cmds} total)"
+            close_btn = " [✕ Esc] "
+            try:
+                stdscr.addstr(0, 0, title, A_MAUVE)
+                stdscr.addstr(0, cell_width(title), count_badge, A_DIM)
+                cx = max(cell_width(title) + len(count_badge) + 2, w - len(close_btn) - 2)
+                stdscr.addstr(0, cx, close_btn, A_RED)
+                close_span = (cx, cx + len(close_btn))
+            except curses.error:
+                pass
+
+            # ── Row 1: Live Search Box ──
+            prompt_lbl = "  🔍 Search: "
+            box_w = max(16, min(48, w - len(prompt_lbl) - 40))
+            q_display = query + ("▏" if (search_locked or is_searching) else "")
+            if not q_display:
+                q_display = f"type any feature, keyword, or Linux command ({total_all_cmds}+)…"
+                box_attr = A_SEARCH_BOX | curses.A_DIM
+            else:
+                box_attr = A_SEARCH_BOX | curses.A_BOLD
+
+            try:
+                stdscr.addstr(1, 0, prompt_lbl, A_TEAL)
+                stdscr.addstr(1, cell_width(prompt_lbl), " " + pad_or_trunc(q_display, box_w - 2) + " ", box_attr)
+                hint_x = cell_width(prompt_lbl) + box_w + 2
+                if hint_x < w - 10:
+                    if toast_msg and time.monotonic() < toast_until:
+                        stdscr.addstr(1, hint_x, pad_or_trunc(toast_msg, w - hint_x - 2), A_GREEN)
+                    else:
+                        stdscr.addstr(
+                            1,
+                            hint_x,
+                            pad_or_trunc("←/→ or Tab: switch page · Enter: copy · F2: man", w - hint_x - 2),
+                            A_DIM,
+                        )
+            except curses.error:
+                pass
+
+            # ── Rows 2 & 3: 12-Page Navigation Bar (2 rows of clickable pills) ──
+            pill_spans.clear()
+            for row_i, slice_cats in enumerate((CATEGORIES[:7], CATEGORIES[7:])):
+                py = 2 + row_i
+                px = 2
+                for cid, cshort, _, _ in slice_cats:
+                    label = f" P{cid}:{cshort} " if cid > 0 else " 0:All "
+                    if px + len(label) + 1 >= w - 1:
+                        break
+                    attr = A_PILL_ON if cid == effective_cat else A_DIM
+                    try:
+                        stdscr.addstr(py, px, label, attr)
+                    except curses.error:
+                        pass
+                    pill_spans.append((py, px, px + len(label), cid))
+                    px += len(label) + 1
+
+            # ── Rows 4, 5, 6: Table Column Header ──
+            w_cmd = 22
+            w_desc = 24
+            try:
+                stdscr.addstr(4, 2, "━" * (w - 4), A_DIM)
+                hdr = f"{pad_or_trunc('COMMAND / SHORTCUT', w_cmd)} │ {pad_or_trunc('DESCRIPTION', w_desc)} │ FEATURES & HOW TO USE"
+                stdscr.addstr(5, 2, pad_or_trunc(hdr, w - 4), A_BLUE)
+                stdscr.addstr(6, 2, "─" * (w - 4), A_DIM)
+            except curses.error:
+                pass
+
+            # ── Main Scrollable List Area ──
+            footer_h = 5
+            list_top = 7
+            list_bot = h - footer_h - 1
+            list_cap = max(1, list_bot - list_top + 1)
+
+            visual_rows: list[tuple[str, int | str]] = []
+            cur_cat = ""
+            for idx, hit in enumerate(hits):
+                if not is_searching and hit.entry.category != cur_cat:
+                    cur_cat = hit.entry.category
+                    visual_rows.append(("cat", f"▸ {cur_cat}"))
+                visual_rows.append(("hit", idx))
+
+            sel_v_idx = 0
+            for v_i, (kind, val) in enumerate(visual_rows):
+                if kind == "hit" and val == sel_idx:
+                    sel_v_idx = v_i
+                    break
+            if sel_v_idx > 0 and visual_rows[sel_v_idx - 1][0] == "cat" and sel_v_idx - 1 < scroll_top:
+                scroll_top = sel_v_idx - 1
+            elif sel_v_idx < scroll_top:
+                scroll_top = sel_v_idx
+            elif sel_v_idx >= scroll_top + list_cap:
+                scroll_top = sel_v_idx - list_cap + 1
+            scroll_top = max(0, min(scroll_top, max(0, len(visual_rows) - list_cap)))
+
+            row_map.clear()
+            if not hits:
+                try:
+                    stdscr.addstr(
+                        list_top + 1,
+                        4,
+                        f"( -_- ) No commands matched '{query}' — press Backspace or Ctrl+U to clear",
+                        A_RED,
+                    )
+                    stdscr.addstr(
+                        list_top + 3,
+                        4,
+                        "Try features: split, copy, screenshot, trash, archive, firewall, service, disk, git, ai",
+                        A_DIM,
+                    )
+                except curses.error:
+                    pass
+            else:
+                sy = list_top
+                for v_i in range(scroll_top, min(len(visual_rows), scroll_top + list_cap)):
+                    kind, val = visual_rows[v_i]
+                    if kind == "cat":
+                        try:
+                            stdscr.addstr(sy, 2, pad_or_trunc(str(val), w - 4), A_MAUVE)
+                        except curses.error:
+                            pass
+                    else:
+                        h_idx = int(val)
+                        hit = hits[h_idx]
+                        e = hit.entry
+                        is_sel = h_idx == sel_idx
+                        row_map[sy] = h_idx
+
+                        row_base = A_SEL if is_sel else 0
+                        cmd_attr = A_SEL if is_sel else A_YELLOW
+                        desc_attr = A_SEL if is_sel else A_TEXT
+                        feat_attr = A_SEL if is_sel else A_DIM
+                        sep_attr = A_SEL if is_sel else A_DIM
+                        hl_attr = A_SEL_MATCH if is_sel else A_MATCH
+
+                        if is_sel:
+                            try:
+                                stdscr.addstr(sy, 2, " " * (w - 4), A_SEL)
+                            except curses.error:
+                                pass
+
+                        prefix = "▸ " if is_sel else "  "
+                        try:
+                            stdscr.addstr(sy, 2, prefix, A_PINK | row_base if is_sel else A_PINK)
+                        except curses.error:
+                            pass
+
+                        cx = 4
+                        _draw_highlighted_curses(
+                            stdscr, sy, cx, e.cmd, w_cmd - 2, hit.matched_terms, cmd_attr, hl_attr
+                        )
+                        cx += w_cmd - 2
+                        try:
+                            stdscr.addstr(sy, cx, " │ ", sep_attr)
+                        except curses.error:
+                            pass
+                        cx += 3
+                        _draw_highlighted_curses(
+                            stdscr, sy, cx, e.desc, w_desc, hit.matched_terms, desc_attr, hl_attr
+                        )
+                        cx += w_desc
+                        try:
+                            stdscr.addstr(sy, cx, " │ ", sep_attr)
+                        except curses.error:
+                            pass
+                        cx += 3
+
+                        feat_text = e.features
+                        if is_searching:
+                            feat_text = f"[P{e.cat_id}:{e.cat_short}] {feat_text}"
+                            if hit.matched_tags:
+                                feat_text += "  [" + " ".join(f"#{t}" for t in hit.matched_tags) + "]"
+                        _draw_highlighted_curses(
+                            stdscr, sy, cx, feat_text, max(4, w - cx - 2), hit.matched_terms, feat_attr, hl_attr
+                        )
+                    sy += 1
+
+            # ── Bottom Detail Inspector & Controls Dock ──
+            fy = h - footer_h
+            try:
+                stdscr.addstr(fy, 2, "━" * (w - 4), A_DIM)
+                if hits:
+                    cur = hits[sel_idx].entry
+                    tags_preview = " ".join(f"#{t}" for t in cur.tags.split()[:9])
+                    pos_badge = f"[Item {sel_idx + 1}/{len(hits)}]"
+                    line1 = f"  ⟡ {cur.cmd}  ·  {cur.desc}  ({cur.category})  {pos_badge}"
+                    line2 = f"  ↳ How to use: {cur.features}"
+                    line3 = f"  🏷 Keywords:   {tags_preview}   (press F2 or Ctrl+O for full Linux manual)"
+                    stdscr.addstr(fy + 1, 0, pad_or_trunc(line1, w - 2), A_TEAL)
+                    stdscr.addstr(fy + 2, 0, pad_or_trunc(line2, w - 2), A_TEXT)
+                    stdscr.addstr(fy + 3, 0, pad_or_trunc(line3, w - 2), A_DIM)
+                stdscr.addstr(
+                    fy + 4,
+                    2,
+                    pad_or_trunc(
+                        "↑/↓/PgUp/PgDn: scroll · ←/→/Tab: switch page (P1–P12) · Type: live search · Enter: copy · F2/Ctrl+O: man · Esc/q: close",
+                        w - 4,
+                    ),
+                    A_PINK,
+                )
+            except curses.error:
+                pass
+
+            stdscr.refresh()
+            ch = stdscr.getch()
+
+            if ch == curses.KEY_RESIZE:
+                continue
+
+            # Mouse handling
+            if ch == curses.KEY_MOUSE:
+                try:
+                    _, mx, my, _, bstate = curses.getmouse()
+                except curses.error:
+                    continue
+                if bstate & getattr(curses, "BUTTON4_PRESSED", 0):
+                    sel_idx = max(0, sel_idx - 2)
+                    continue
+                if bstate & getattr(curses, "BUTTON5_PRESSED", 0x200000):
+                    sel_idx = min(max(0, len(hits) - 1), sel_idx + 2)
+                    continue
+                if bstate & (curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED | curses.BUTTON1_RELEASED):
+                    if my == 0 and close_span[0] <= mx <= close_span[1]:
+                        break
+                    if my in (2, 3):
+                        for py, x1, x2, cid in pill_spans:
+                            if py == my and x1 <= mx < x2:
+                                cat_filter = cid
+                                user_locked_page = bool(query.strip())
+                                sel_idx = 0
+                                scroll_top = 0
+                                break
+                    elif my in row_map:
+                        clicked_idx = row_map[my]
+                        if clicked_idx == sel_idx and (bstate & curses.BUTTON1_DOUBLE_CLICKED):
+                            target = hits[sel_idx].entry.snippet or hits[sel_idx].entry.cmd
+                            if copy_to_clipboard(target):
+                                toast_msg = f"✓ Copied '{target}' to clipboard!"
+                                toast_until = time.monotonic() + 2.5
+                        else:
+                            sel_idx = clicked_idx
+                continue
+
+            # Close keys: Esc, F1, Ctrl+Q
+            if ch in (27, curses.KEY_F1, 17):
+                break
+
+            if ch == ord("q") and not query and not search_locked:
+                break
+
+            if ch == ord("/") and not query:
+                search_locked = True
+                toast_msg = "Search active — type any feature or Linux command"
+                toast_until = time.monotonic() + 2.0
+                continue
+
+            # F2 or Ctrl+O (15): Open Linux manpage / --help for selected command
+            if ch in (curses.KEY_F2, 15) and hits:
+                _open_manpage_modal(stdscr, hits[sel_idx].entry)
+                continue
+
+            # Vertical navigation
+            if ch in (curses.KEY_UP, 16, 11):
+                sel_idx = max(0, sel_idx - 1)
+                continue
+            if ch in (curses.KEY_DOWN, 14):
+                sel_idx = min(max(0, len(hits) - 1), sel_idx + 1)
+                continue
+            if ch == curses.KEY_PPAGE:
+                sel_idx = max(0, sel_idx - max(1, list_cap - 1))
+                continue
+            if ch == curses.KEY_NPAGE:
+                sel_idx = min(max(0, len(hits) - 1), sel_idx + max(1, list_cap - 1))
+                continue
+            if ch == curses.KEY_HOME:
+                sel_idx = 0
+                continue
+            if ch == curses.KEY_END and hits:
+                sel_idx = len(hits) - 1
+                continue
+
+            # Page switching: Left / Right arrow keys or Tab / Shift+Tab
+            if ch in (curses.KEY_RIGHT, 9):  # Right or Tab
+                cat_filter = (effective_cat + 1) % len(CATEGORIES)
+                user_locked_page = bool(query.strip())
+                sel_idx = 0
+                scroll_top = 0
+                continue
+            if ch in (curses.KEY_LEFT, curses.KEY_BTAB):  # Left or Shift+Tab
+                cat_filter = (effective_cat - 1) % len(CATEGORIES)
+                user_locked_page = bool(query.strip())
+                sel_idx = 0
+                scroll_top = 0
+                continue
+
+            # Quick page number jump (0..9) when search is empty and not locked
+            if not query and not search_locked and ord("0") <= ch <= ord("9"):
+                cat_filter = ch - ord("0")
+                user_locked_page = False
+                sel_idx = 0
+                scroll_top = 0
+                continue
+
+            # Enter / Ctrl+Y: Copy selected command (and output to out_file if requested)
+            if ch in (10, 13, curses.KEY_ENTER, 25):
+                if hits:
+                    chosen = hits[sel_idx].entry
+                    target = chosen.snippet or chosen.cmd
+                    copied = copy_to_clipboard(target)
+                    if ch == 25:
+                        toast_msg = f"✓ Copied '{target}' to clipboard!" if copied else f"Selected: {target}"
+                        toast_until = time.monotonic() + 2.5
+                    else:
+                        if out_file:
+                            selected_output.append(target)
+                            break
+                        if last_copied_cmd == target and time.monotonic() < toast_until:
+                            break
+                        last_copied_cmd = target
+                        toast_msg = f"✓ Copied '{target}'! (Enter/Esc to close)"
+                        toast_until = time.monotonic() + 4.0
+                continue
+
+            # Clear search: Ctrl+U or Ctrl+W
+            if ch in (21, 23):
+                query = ""
+                search_locked = False
+                user_locked_page = False
+                sel_idx = 0
+                scroll_top = 0
+                continue
+
+            # Backspace
+            if ch in (curses.KEY_BACKSPACE, 127, 8):
+                if query:
+                    query = query[:-1]
+                    if not query:
+                        user_locked_page = False
+                    sel_idx = 0
+                    scroll_top = 0
+                else:
+                    search_locked = False
+                continue
+
+            # Printable ASCII characters -> live search across all 12 pages!
+            if 32 <= ch <= 126:
+                if not query:
+                    user_locked_page = False
+                query += chr(ch)
+                search_locked = True
+                sel_idx = 0
+                scroll_top = 0
+
+    os.environ.setdefault("ESCDELAY", "25")
+    curses.wrapper(_tui)
+
+    if out_file and selected_output:
+        try:
+            with open(out_file, "w", encoding="utf-8") as f:
+                f.write(selected_output[0])
+        except Exception:
+            pass
+    return 0
+
+
+# ── Entrypoint ───────────────────────────────────────────────────────────────
+
+
+def main(argv: list[str]) -> int:
+    interactive = False
+    page_arg: int | None = None
+    subpage_arg: int = 1
+    show_all = False
+    show_pages = False
+    out_file: str | None = None
+    query_parts: list[str] = []
+
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        low = arg.lower()
+        if low in ("--popup", "-p", "--interactive", "-i"):
+            interactive = True
+        elif low in ("--category", "-c", "--page") and i + 1 < len(argv):
+            i += 1
+            if argv[i].isdigit():
+                page_arg = max(0, min(12, int(argv[i])))
+        elif low == "--out-file" and i + 1 < len(argv):
+            i += 1
+            out_file = argv[i]
+        elif low in ("all", "--all", "-a") and not query_parts:
+            show_all = True
+        elif low in ("pages", "list", "index", "--pages") and not query_parts:
+            show_pages = True
+        elif low in ("next", "n") and not query_parts:
+            page_arg = (_read_last_page() % 12) + 1
+        elif low in ("prev", "back", "p") and not query_parts:
+            cur = _read_last_page()
+            page_arg = 12 if cur <= 1 else cur - 1
+        elif re.match(r"^p?(1[0-2]|[1-9])$", low) and page_arg is None and not query_parts:
+            page_arg = int(low.lstrip("p"))
+            if i + 1 < len(argv) and argv[i + 1].isdigit():
+                i += 1
+                subpage_arg = int(argv[i])
+        else:
+            query_parts.append(arg)
+        i += 1
+
+    query = " ".join(query_parts)
+    if interactive:
+        return run_interactive_tui(
+            initial_query=query,
+            initial_page=page_arg if page_arg is not None else 1,
+            out_file=out_file,
+        )
+    if show_pages:
+        return render_pages_index()
+    return render_cli(
+        query=query,
+        page=page_arg if page_arg is not None else 1,
+        show_all_curated=show_all,
+        subpage=subpage_arg,
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

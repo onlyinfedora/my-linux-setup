@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# SmartArt Powerline Prompt Generator (Agnoster / Chevron style)
+# ==============================================================================
+
+c_crust="17;17;27"
+c_text="205;214;244"
+
+# Color Palette (Catppuccin Mocha):
+# 0: Red (#f38ba8)      -> OS / Host
+# 1: Blue (#89b4fa)     -> Folder 1 (e.g. Desktop)
+# 2: Orange (#fab387)   -> Folder 2 (e.g. images)
+# 3: Magenta (#cba6f7)  -> Folder 3
+# 4: Teal (#94e2d5)     -> Folder 4
+colors=(
+    "243;139;168" # Red
+    "137;180;250" # Blue
+    "250;179;135" # Orange
+    "203;166;247" # Magenta
+    "148;226;213" # Teal
+)
+num_colors=${#colors[@]}
+
+c_green="166;227;161" # Green for clean git
+c_dirty="249;226;175" # Yellow for modified git
+
+pwd_str="${PWD:-$(pwd)}"
+home_str="$HOME"
+
+# 1. Build path segments
+segments=("󰣛 fedora")
+
+if [[ "$pwd_str" == "$home_str" ]]; then
+    segments+=("~")
+elif [[ "$pwd_str" == "$home_str"/* ]]; then
+    rel="${pwd_str#$home_str/}"
+    IFS='/' read -ra parts <<< "$rel"
+    n=${#parts[@]}
+    if (( n > 3 )); then
+        segments+=("…")
+        segments+=("${parts[$((n-3))]}")
+        segments+=("${parts[$((n-2))]}")
+        segments+=("${parts[$((n-1))]}")
+    else
+        for p in "${parts[@]}"; do
+            segments+=("$p")
+        done
+    fi
+elif [[ "$pwd_str" == "/" ]]; then
+    segments+=("/")
+else
+    IFS='/' read -ra parts <<< "${pwd_str#/}"
+    n=${#parts[@]}
+    if (( n > 3 )); then
+        segments+=("…")
+        segments+=("${parts[$((n-3))]}")
+        segments+=("${parts[$((n-2))]}")
+        segments+=("${parts[$((n-1))]}")
+    else
+        for p in "${parts[@]}"; do
+            segments+=("$p")
+        done
+    fi
+fi
+
+# 2. Check Git status (fast & safe)
+has_git=0
+git_branch=""
+git_color=""
+git_label=""
+
+if git rev-parse --is-inside-work-tree &>/dev/null; then
+    has_git=1
+    git_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+    git_stat=$(git status --porcelain 2>/dev/null)
+    if [[ -n "$git_stat" ]]; then
+        git_color="$c_dirty"
+        if echo "$git_stat" | grep -q "^??"; then
+            git_sym="?"
+        elif echo "$git_stat" | grep -q "^[MADRC]"; then
+            git_sym="+"
+        else
+            git_sym="●"
+        fi
+        git_label=" ${git_branch} ${git_sym}"
+    else
+        git_color="$c_green"
+        git_label=" ${git_branch}"
+    fi
+fi
+
+# 3. Render Powerline Chevrons
+num_segs=${#segments[@]}
+out=""
+
+for (( i=0; i<num_segs; i++ )); do
+    c_idx=$(( i % num_colors ))
+    cur_c="${colors[$c_idx]}"
+    seg="${segments[$i]}"
+    
+    out+="\033[48;2;${cur_c}m\033[38;2;${c_crust}m\033[1m ${seg} \033[22m"
+    
+    if (( i < num_segs - 1 )); then
+        next_idx=$(( (i + 1) % num_colors ))
+        next_c="${colors[$next_idx]}"
+        out+="\033[48;2;${next_c}m\033[38;2;${cur_c}m"
+    else
+        if (( has_git == 1 )); then
+            out+="\033[48;2;${git_color}m\033[38;2;${cur_c}m"
+            out+="\033[48;2;${git_color}m\033[38;2;${c_crust}m\033[1m ${git_label} \033[22m"
+            out+="\033[0m\033[38;2;${git_color}m\033[0m"
+        else
+            out+="\033[0m\033[38;2;${cur_c}m\033[0m"
+        fi
+    fi
+done
+
+printf "%b " "$out"

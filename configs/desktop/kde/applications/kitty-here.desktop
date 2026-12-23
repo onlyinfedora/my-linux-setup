@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Kitty (Open in Tab)
+GenericName=Terminal emulator
+Icon=kitty
+Exec=__HOME__/.local/bin/kitty-here
+TryExec=__HOME__/.local/bin/kitty-here
+NoDisplay=true
+Categories=System;TerminalEmulator;
+X-TerminalArgExec=--
+X-TerminalArgTitle=--title
+X-TerminalArgAppId=--class
+X-TerminalArgDir=--working-directory
+X-TerminalArgHold=--hold

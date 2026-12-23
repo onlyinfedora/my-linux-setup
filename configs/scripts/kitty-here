@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+# Explicit commands launched by KDE keep Kitty's usual CLI behavior.
+if [ "$#" -ne 0 ] || [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    exec /usr/bin/kitty "$@"
+fi
+
+for socket in "$XDG_RUNTIME_DIR"/kitty-here-*; do
+    [ -S "$socket" ] || continue
+    address=unix:$socket
+    if id=$(/usr/bin/kitten @ --to "$address" launch --type=tab --location=after --cwd "$PWD" 2>/dev/null); then
+        # Focus is best-effort; never launch a second window if focus is denied.
+        /usr/bin/kitten @ --to "$address" focus-window --match "id:$id" >/dev/null 2>&1 || :
+        exit 0
+    fi
+done
+
+exec /usr/bin/kitty --directory "$PWD"

@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+import datetime
+import os
+import random
+
+QUOTES = [
+    ("Whatever happens, happens.", "Spike Spiegel · Cowboy Bebop"),
+    ("It is okay to take the long way around. Look at the flowers along the path.", "Frieren · Sousou no Frieren"),
+    ("If nothing has to be done, don't do it. If something has to be done, do it quickly.", "Houtarou Oreki · Hyouka"),
+    ("When you're tired, just rest. The world will still be there tomorrow.", "Ginko · Mushishi"),
+    ("Hot cocoa by a quiet campfire beats everything.", "Rin Shima · Yuru Camp"),
+    ("Moving at your own pace is still moving forward.", "Hitori Gotoh · Bocchi the Rock!"),
+    ("A quiet night, headphones on, no rush.", "Lo-Fi · 深夜の静けさ"),
+]
+
+c_pink = "\033[38;2;245;194;231m"
+c_mauve = "\033[1;38;2;203;166;247m"
+c_blue = "\033[38;2;137;180;250m"
+c_teal = "\033[38;2;148;226;213m"
+c_text = "\033[38;2;205;214;244m"
+c_dim = "\033[38;2;108;112;134m"
+c_reset = "\033[0m"
+
+quote_text, quote_src = random.choice(QUOTES)
+now = datetime.datetime.now().strftime("%H:%M")
+pwd = os.getcwd().replace(os.path.expanduser("~"), "~")
+
+lines = [
+    f"\n  {c_pink}      |\\      _,,,---,,_{c_reset}      {c_mauve}⟡ {quote_src}{c_reset}",
+    f"  {c_pink}ZZZzz /,`.-'`'    -.  ;-;;,_{c_reset}  {c_text}\"{quote_text}\"{c_reset}",
+    f"  {c_pink}     |,4-  ) )-,_. ,\\ (  `'-'{c_reset} {c_dim}────────────────────────────────────────{c_reset}",
+    f"  {c_pink}    '---''(_/--'  `'-\\_){c_reset}      {c_teal}time{c_dim} {now}{c_reset}   {c_blue}pwd{c_dim} {pwd}{c_reset}\n",
+]
+print("\n".join(lines))

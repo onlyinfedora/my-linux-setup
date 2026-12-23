@@ -1,0 +1,23 @@
+# ==============================================================================
+# KDE Plasma KWin Configuration (Portable — Display/Tiling UUIDs stripped)
+# ==============================================================================
+
+[NightColor]
+Active=true
+NightTemperature=6500
+
+[Plugins]
+blurEnabled=true
+magiclampEnabled=true
+scaleEnabled=false
+squishEnabled=false
+translucencyEnabled=true
+
+[Xwayland]
+Scale=1
+
+[org.kde.kdecoration2]
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+library=org.kde.kwin.aurorae.v2
+theme=__aurorae__svg__WhiteSur

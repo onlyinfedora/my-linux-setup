@@ -1,0 +1,152 @@
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "type": "file",
+        "source": "~/.config/fastfetch/logo*.txt",
+        "color": {
+            "1": "35",
+            "2": "34",
+            "3": "36"
+        },
+        "padding": {
+            "top": 1,
+            "left": 2,
+            "right": 3
+        }
+    },
+    "display": {
+        "separator": "  ",
+        "color": {
+            "keys": "35",
+            "title": "34"
+        }
+    },
+    "modules": [
+        {
+            "type": "title",
+            "format": "{user-name-colored}@{host-name-colored}"
+        },
+        {
+            "type": "datetime",
+            "key": " ",
+            "format": "{#90}────────────────────  {hour-pretty}:{minute-pretty}:{second-pretty}{#}"
+        },
+        {
+            "type": "os",
+            "key": "  os    ",
+            "format": "{name} {version-id}"
+        },
+        {
+            "type": "host",
+            "key": "  model ",
+            "format": "{name:-29}"
+        },
+        {
+            "type": "kernel",
+            "key": "  kern  ",
+            "format": "{release}"
+        },
+        {
+            "type": "de",
+            "key": "  desk  ",
+            "format": "{pretty-name} {version}"
+        },
+        {
+            "type": "wm",
+            "key": "  wm    ",
+            "format": "{pretty-name}{?protocol-name} · {protocol-name}{?}"
+        },
+        {
+            "type": "command",
+            "key": "  screen",
+            "text": "fastfetch -c none -s display --format json | jq -r '.[0].result // [] | (map(select(.primary))[0] // .[0] // empty).output | \"\\(.width)×\\(.height)\" + (if .refreshRate > 0 then \" · \\(.refreshRate|round) Hz\" else \"\" end)'"
+        },
+        {
+            "type": "terminal",
+            "key": "  term  ",
+            "format": "{pretty-name}{?version} {version}{?}"
+        },
+        {
+            "type": "shell",
+            "key": "  shell ",
+            "format": "{pretty-name} {version}"
+        },
+        {
+            "type": "packages",
+            "key": "  pkgs  ",
+            "format": "{rpm} rpm{?flatpak-all} · {flatpak-all} flatpak{?}"
+        },
+        {
+            "type": "uptime",
+            "key": "  up    "
+        },
+        {
+            "type": "cpu",
+            "key": "  cpu   ",
+            "temp": true,
+            "format": "{cores-physical}C/{cores-logical}T{?freq-max} · {freq-max} max{?}{?temperature} · {temperature}{?}"
+        },
+        {
+            "type": "gpu",
+            "key": "  gpu   ",
+            "format": "{vendor} {name}{?driver} · {driver}{?}"
+        },
+        {
+            "type": "loadavg",
+            "key": "  load  ",
+            "format": "{loadavg1} / {loadavg2} / {loadavg3} · 1/5/15m"
+        },
+        {
+            "type": "memory",
+            "key": "  mem   ",
+            "format": "{used} / {total} ({percentage})"
+        },
+        {
+            "type": "disk",
+            "key": "  disk /",
+            "folders": "/",
+            "format": "{size-used} / {size-total} ({size-percentage})"
+        },
+        {
+            "type": "battery",
+            "key": "  bat   ",
+            "format": "{capacity}{?status} · {status}{?}"
+        },
+        {
+            "type": "command",
+            "key": "  power ",
+            "text": "bash \"$HOME/.config/fastfetch/power.sh\""
+        },
+        {
+            "type": "localip",
+            "key": "  ip    ",
+            "showPrefixLen": false,
+            "format": "{ipv4}"
+        },
+        {
+            "type": "wifi",
+            "key": "  wifi  ",
+            "format": "{?ssid}{ssid:-24}{?signal-quality} · {signal-quality}{?}{?}{/ssid}not connected{/}"
+        },
+        {
+            "type": "media",
+            "key": "  media ",
+            "format": "{combined:-32}"
+        },
+        {
+            "type": "command",
+            "key": "  wx    ",
+            "text": "bash \"$HOME/.config/fastfetch/weather.sh\"",
+            "format": "{result:-32}"
+        },
+        {
+            "type": "custom",
+            "format": "\u001b[90m──────────────────────────────\u001b[0m"
+        },
+        {
+            "type": "colors",
+            "paddingLeft": 2,
+            "symbol": "circle"
+        }
+    ]
+}

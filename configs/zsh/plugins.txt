@@ -1,0 +1,19 @@
+# ==============================================================================
+# Zsh Plugins & Themes Inventory
+# ==============================================================================
+
+# --- Active Prompt Engine ---
+# Starship (~/.config/starship.toml + ~/.local/bin/smartart-prompt)
+# Installed via COPR: atim/starship
+
+# --- Active Zsh Plugins (sourced from system DNF packages in .zshrc) ---
+zsh-autosuggestions
+zsh-syntax-highlighting
+
+# --- Oh My Zsh Custom Themes (detected in ~/.oh-my-zsh/custom/themes/) ---
+# powerlevel10k -> https://github.com/romkatv/powerlevel10k.git
+# (paired with configs/zsh/.p10k.zsh if you switch from Starship to Powerlevel10k)
+
+# --- Oh My Zsh Custom Plugins (auto-cloned by install.sh for OMZ compatibility) ---
+# zsh-autosuggestions     -> https://github.com/zsh-users/zsh-autosuggestions.git
+# zsh-syntax-highlighting -> https://github.com/zsh-users/zsh-syntax-highlighting.git

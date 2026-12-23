@@ -1,0 +1,36 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+palette = 'catppuccin_mocha'
+
+# Single-line prompt directly matching Agnoster / Powerline
+add_newline = false
+
+format = """
+${custom.smartart}"""
+
+right_format = """
+$cmd_duration\
+$time"""
+
+[custom.smartart]
+command = "smartart-prompt"
+when = "true"
+style = ""
+format = "$output"
+
+[time]
+disabled = false
+time_format = "%T"
+style = "bg:surface0 fg:subtext1"
+format = '[](fg:surface0)[  $time ]($style)'
+
+[cmd_duration]
+min_time = 2_000
+style = "bg:surface1 fg:yellow"
+format = '[](fg:surface1)[ ⏱ $duration ]($style)'
+
+[palettes.catppuccin_mocha]
+surface1 = "#45475a"
+surface0 = "#313244"
+subtext1 = "#bac2de"
+yellow = "#f9e2af"

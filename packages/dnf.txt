@@ -1,0 +1,57 @@
+# ==============================================================================
+# DNF Packages — Curated User-Installed Packages for Fedora Linux
+# Lines starting with '#' and blank lines are ignored by install.sh.
+# ==============================================================================
+
+# --- Terminal & Modern CLI Tools ---
+kitty
+zsh
+zsh-autosuggestions
+zsh-syntax-highlighting
+fastfetch
+btop
+bat
+eza
+zoxide
+fzf
+jq
+ripgrep
+tmux
+lm_sensors
+curl
+unzip
+
+# --- Prompt & Git TUI (installed via Fedora / COPR repos) ---
+starship
+lazygit
+# oh-my-posh
+
+# --- Development Tools & Compilers ---
+git-all
+gh
+gcc-c++
+gdb
+nodejs22-npm-bin
+python3-pip
+code
+
+# --- Browser, Networking & Power ---
+google-chrome-stable
+tailscale
+nethogs
+powertop
+
+# --- Vietnamese Input Method (IBus) ---
+ibus-unikey
+ibus-bamboo
+
+# --- Fonts & KDE Plasma Visual Effects ---
+jetbrains-mono-fonts
+adobe-source-code-pro-fonts
+kwin-effect-roundcorners
+
+# --- Creative, 3D & LaTeX (comment out if you want a minimal/faster install) ---
+blender
+f3d
+inkscape
+texlive-scheme-medium

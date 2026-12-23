@@ -1,0 +1,11 @@
+# ==============================================================================
+# Developer Fonts — Automatically downloaded & installed by install.sh
+# Detected in ~/.local/share/fonts/ on source machine:
+#   - JetBrainsMono Nerd Font (JetBrainsMonoNerdFont*, JetBrainsMonoNLNerdFont*)
+#   - Source Code Pro (SourceCodePro-*.otf)
+#   (Proprietary Windows Times New Roman fonts are intentionally excluded.)
+# ==============================================================================
+
+# Nerd Font release archive names from https://github.com/ryanoasis/nerd-fonts/releases/latest
+JetBrainsMono
+SourceCodePro

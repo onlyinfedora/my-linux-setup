@@ -1,0 +1,90 @@
+{
+    "window.titleBarStyle": "native",
+    // ==================== GIAO DIỆN & WORKBENCH ====================
+    "workbench.colorTheme": "Noctis Lilac",
+    "workbench.iconTheme": "vscode-icons",
+    "workbench.startupEditor": "none",
+    "workbench.editor.empty.hint": "hidden",
+    "workbench.layoutControl.enabled": false,
+    "workbench.secondarySideBar.defaultVisibility": "visible",
+    "workbench.statusBar.visible": false,
+    "window.commandCenter": false,
+    "chat.commandCenter.enabled": false,
+    "vsicons.dontShowNewVersionMessage": true,
+    "material-icon-theme.rootFolders.color": "#90a4ae",
+    "peacock.favoriteColors": [
+        { "name": "Angular Red", "value": "#dd0531" },
+        { "name": "Azure Blue", "value": "#007fff" },
+        { "name": "JavaScript Yellow", "value": "#f9e64f" },
+        { "name": "Mandalorian Blue", "value": "#1857a4" },
+        { "name": "Node Green", "value": "#215732" },
+        { "name": "React Blue", "value": "#61dafb" },
+        { "name": "Something Different", "value": "#832561" },
+        { "name": "Svelte Orange", "value": "#ff3d00" },
+        { "name": "Vue Green", "value": "#42b883" }
+    ],
+
+    // ==================== FONT & TRÌNH SOẠN THẢO ====================
+    "editor.fontFamily": "'JetBrains Mono', monospace",
+    "editor.fontLigatures": true,
+    "editor.fontSize": 14,
+    "editor.lineHeight": 24,
+    "editor.cursorBlinking": "expand",
+    "editor.cursorSmoothCaretAnimation": "on",
+    "editor.smoothScrolling": true,
+    "editor.mouseWheelZoom": true,
+    "editor.bracketPairColorization.enabled": true,
+    "editor.wordWrap": "on",
+    "editor.minimap.enabled": false,
+    "editor.unicodeHighlight.invisibleCharacters": false,
+    "editor.unicodeHighlight.ambiguousCharacters": false,
+    "files.autoSave": "onWindowChange",
+    "explorer.confirmDelete": false,
+    "window.confirmSaveUntitledWorkspace": false,
+    "security.workspace.trust.untrustedFiles": "open",
+
+    // ==================== TERMINAL TÍCH HỢP LINUX ====================
+    "terminal.integrated.defaultProfile.linux": "zsh",
+    "terminal.integrated.fontFamily": "'JetBrainsMono Nerd Font', monospace",
+    "terminal.integrated.enableMultiLinePasteWarning": "never",
+    "code-runner.runInTerminal": true,
+
+    // ==================== ĐỊNH DẠNG & WEB DEV ====================
+    "[html]": {
+        "editor.defaultFormatter": "vscode.html-language-features"
+    },
+    "liveServer.settings.donotShowInfoMsg": true,
+    "liveServer.settings.CustomBrowser": "chrome",
+    "liveServer.settings.AdvanceCustomBrowserCmdLine": "",
+    "vscode-edge-devtools.webhintInstallNotification": true,
+
+    // ==================== GIT & GITLENS ====================
+    "git.confirmSync": false,
+    "git.autofetch": true,
+    "git.enableSmartCommit": true,
+    "git.openRepositoryInParentFolders": "always",
+    "gitlens.graph.details.location": "auto",
+    "gitlens.views.scm.grouped.views": {
+        "commits": true,
+        "branches": true,
+        "remotes": true,
+        "stashes": true,
+        "tags": true,
+        "worktrees": true,
+        "contributors": true,
+        "fileHistory": false,
+        "repositories": true,
+        "searchAndCompare": false,
+        "launchpad": true
+    },
+
+    // ==================== TIỆN ÍCH AI & DEBUG ====================
+    "github.copilot.nextEditSuggestions.enabled": true,
+    "github.copilot.chat.codeGeneration.instructions": [],
+    "bitoAI.appearance.fontSize (Match with IDE Font)": false,
+    "chatgpt.lang": "en",
+    "geminicodeassist.project": "YOUR_GCP_PROJECT_ID",
+    "glassit.alpha": 250,
+    "debug.onTaskErrors": "debugAnyway",
+    "code-runner.preserveFocus": false
+}

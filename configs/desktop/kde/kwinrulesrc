@@ -1,0 +1,9 @@
+[General]
+Order=ec818c46-fa21-495f-aae3-a91ec3f38a02
+
+[ec818c46-fa21-495f-aae3-a91ec3f38a02]
+Description=Application settings for com.microsoft.VSCode
+opacityactiverule=2
+wmclass=code com.microsoft.VSCode
+wmclasscomplete=true
+wmclassmatch=1

@@ -1,0 +1,58 @@
+# ==============================================================================
+# .gitignore — Security-first ignore rules for public dotfiles repository
+# ==============================================================================
+
+# --- Secrets, Credentials & Local Overrides ---
+.env
+.env.*
+*.env
+*.secret
+*.secrets
+*.token
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.jks
+*credentials*
+*secret*
+.netrc
+.npmrc
+.pypirc
+.zshrc.local
+.bashrc.local
+.env.local
+
+# --- SSH, GPG & Auth States ---
+.ssh/
+id_rsa*
+id_ed25519*
+id_ecdsa*
+known_hosts*
+*.gpg
+tailscale*
+termius*
+
+# --- Shell & App History / Cache ---
+.zsh_history
+.bash_history
+.python_history
+.node_repl_history
+.lesshst
+.zcompdump*
+__pycache__/
+*.py[cod]
+*.cache
+
+# --- Backups, Logs & Editor Temp Files ---
+*.bak
+*.bak.*
+*.orig
+*.rej
+*.log
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
