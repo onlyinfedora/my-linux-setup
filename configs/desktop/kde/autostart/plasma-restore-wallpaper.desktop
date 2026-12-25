@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Restore Plasma wallpaper once
+Exec=/bin/sh "__HOME__/.local/bin/plasma-restore-wallpaper"
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

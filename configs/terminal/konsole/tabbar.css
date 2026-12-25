@@ -1,0 +1,58 @@
+/* Catppuccin Mocha × Lo-Fi Tab Bar Stylesheet for Konsole */
+
+QTabBar {
+    background-color: #11111b;
+    border: none;
+    qproperty-drawBase: 0;
+    margin: 0px;
+    padding: 2px 4px;
+}
+
+QTabBar::tab {
+    background-color: #1e1e2e;
+    color: #7f849c;
+    border: 1px solid #313244;
+    border-radius: 4px;
+    padding: 5px 12px;
+    margin: 2px 2px;
+    font-family: "Source Code Pro", monospace;
+    font-size: 11pt;
+}
+
+QTabBar::tab:selected {
+    background-color: #cba6f7;
+    color: #181825;
+    font-weight: bold;
+    border: 1px solid #cba6f7;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #313244;
+    color: #cdd6f4;
+    border-color: #45475a;
+}
+
+QTabBar::close-button {
+    subcontrol-position: right;
+    margin-left: 4px;
+    padding: 1px;
+}
+
+QTabBar::close-button:hover {
+    background-color: #f38ba8;
+    border-radius: 2px;
+}
+
+QToolButton {
+    background-color: #1e1e2e;
+    color: #cdd6f4;
+    border: 1px solid #313244;
+    border-radius: 4px;
+    padding: 3px 6px;
+    margin: 2px;
+}
+
+QToolButton:hover {
+    background-color: #313244;
+    border-color: #cba6f7;
+}

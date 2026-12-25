@@ -1,0 +1,10 @@
+[Annotations]
+annotationToolType=3
+freehandStrokeColor=0,255,0
+
+[ImageSave]
+translatedScreenshotsFolder=Screenshots
+
+[VideoSave]
+translatedScreencastsFolder=Screencasts
+

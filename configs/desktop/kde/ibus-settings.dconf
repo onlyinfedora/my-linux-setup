@@ -1,0 +1,8 @@
+[general]
+enable-by-default=true
+engines-order=['Unikey']
+preload-engines=['Unikey']
+use-system-keyboard-layout=true
+
+[general/hotkey]
+triggers=@as []

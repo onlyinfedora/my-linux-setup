@@ -1,0 +1,4 @@
+# Executable name and npm package. Keep existing installations in place.
+bun bun@1.4.5
+codex @openai/codex
+omp @oh-my-pi/pi-coding-agent@18.15.0

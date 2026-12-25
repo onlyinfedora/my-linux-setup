@@ -1,0 +1,15 @@
+# Source relative to this directory<TAB>Destination relative to HOME.
+# Restore code and defaults, never the live app directories, databases or images.
+desktop-quote-widget/default-positions.json	.local/share/desktop-quote-widget/default-positions.json
+desktop-quote-widget/launch_widget.py	.local/share/desktop-quote-widget/launch_widget.py
+desktop-quote-widget/translate_quotes.py	.local/share/desktop-quote-widget/translate_quotes.py
+desktop-quote-widget/widget.py	.local/share/desktop-quote-widget/widget.py
+lifeplanner-widget/default-positions.json	.local/share/lifeplanner-widget/default-positions.json
+lifeplanner-widget/dock.py	.local/share/lifeplanner-widget/dock.py
+lifeplanner-widget/launch_lifeplanner.py	.local/share/lifeplanner-widget/launch_lifeplanner.py
+lifeplanner-widget/notes_window.py	.local/share/lifeplanner-widget/notes_window.py
+lifeplanner-widget/panel_app.py	.local/share/lifeplanner-widget/panel_app.py
+lifeplanner-widget/plans_window.py	.local/share/lifeplanner-widget/plans_window.py
+lifeplanner-widget/store.py	.local/share/lifeplanner-widget/store.py
+autostart/desktop-quote-widget.desktop	.config/autostart/desktop-quote-widget.desktop
+autostart/lifeplanner-desktop-widget.desktop	.config/autostart/lifeplanner-desktop-widget.desktop

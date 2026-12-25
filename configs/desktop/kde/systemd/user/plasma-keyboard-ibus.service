@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep Vietnamese Telex in sync with Plasma keyboard layouts
+PartOf=graphical-session.target
+After=graphical-session.target plasma-restoresession.service
+
+[Service]
+ExecStartPre=/usr/bin/busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts setLayout u 0
+ExecStart=/usr/bin/python3 %h/.local/bin/plasma-keyboard-ibus.py
+Restart=on-failure
+RestartSec=1s
+
+[Install]
+WantedBy=xdg-desktop-autostart.target

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Unikey Vietnamese Init
+Comment=Ensure Unikey Vietnamese input is active on startup
+Exec=sh -c "sleep 2 && ibus engine Unikey"
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-phase=2

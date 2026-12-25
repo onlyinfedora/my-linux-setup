@@ -1,0 +1,19 @@
+[Desktop Entry]
+DefaultProfile=Zsh.profile
+
+[General]
+ConfigVersion=1
+
+[MainWindow]
+MenuBar=Disabled
+
+[TabBar]
+CloseTabButton=OnTabs
+ShowQuickButtons=true
+TabBarPosition=Bottom
+TabBarVisibility=AlwaysShowTabBar
+TabBarUseUserStyleSheet=true
+TabBarUserStyleSheetFile=__HOME__/.local/share/konsole/tabbar.css
+
+[UiSettings]
+ColorScheme=Catppuccin-Mocha-LoFi

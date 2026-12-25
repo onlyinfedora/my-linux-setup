@@ -1,0 +1,34 @@
+# KDE Plasma effects, themes, wallpaper and icons
+fedora-logos
+plasma-workspace-wallpapers
+kdeplasma-addons
+breeze-icon-theme
+breeze-gtk-gtk2
+breeze-gtk-gtk3
+kde-gtk-config
+qt6-qt5compat
+xsettingsd
+plasma-vault
+kwin-effect-roundcorners
+dolphin
+konsole
+kontact
+kwrite
+plasma-discover
+spectacle
+
+# Vietnamese Telex / English / Russian keyboard cycle
+ibus
+ibus-panel
+ibus-unikey
+ibus-bamboo
+python3-gobject
+dconf
+
+# Desktop Quote and LifePlanner widgets
+python3-pyside6
+python3-httpx
+layer-shell-qt
+google-noto-serif-fonts
+google-noto-sans-fonts
+xdg-utils

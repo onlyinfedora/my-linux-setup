@@ -9,11 +9,13 @@
 #   ./install.sh [OPTIONS]
 #
 # Options:
-#   --skip-packages   Skip DNF system upgrade, repos, and DNF package installs
+#   --skip-packages   Skip DNF upgrade, repos, RPMs, and npm tools
 #   --skip-flatpak    Skip Flatpak remote & app installations
 #   --skip-fonts      Skip Nerd Fonts downloads
-#   --skip-vscode     Skip VS Code extension installations
-#   --skip-kde        Skip KDE Plasma desktop config restoration
+#   --skip-vscode     Skip VS Code settings and extensions
+#   --skip-kde        Skip Plasma, IBus and desktop widgets
+#   --skip-system     Skip clock and browser system defaults
+#   --configs-only    Restore HOME files only; no sudo, network or live reloads
 #   -h, --help        Show this help message
 # ==============================================================================
 
@@ -23,15 +25,16 @@ set -euo pipefail
 # Configuration & Paths
 # ------------------------------------------------------------------------------
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-BACKUP_DIR="$HOME/.dotfiles-backup/$TIMESTAMP"
-BACKUP_CREATED=0
+BACKUP_DIR=
+PLASMA_STOPPED=0
 
 SKIP_PACKAGES=0
 SKIP_FLATPAK=0
 SKIP_FONTS=0
 SKIP_VSCODE=0
 SKIP_KDE=0
+SKIP_SYSTEM=0
+CONFIGS_ONLY=0
 
 # ------------------------------------------------------------------------------
 # Logging Helpers
@@ -73,7 +76,7 @@ log_err() {
 # Argument Parsing
 # ------------------------------------------------------------------------------
 usage() {
-    sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '8,/^# ===/{ /^# ===/!s/^# \{0,1\}//p; }' "${BASH_SOURCE[0]}"
 }
 
 for arg in "$@"; do
@@ -83,6 +86,8 @@ for arg in "$@"; do
         --skip-fonts)    SKIP_FONTS=1 ;;
         --skip-vscode)   SKIP_VSCODE=1 ;;
         --skip-kde)      SKIP_KDE=1 ;;
+        --skip-system)   SKIP_SYSTEM=1 ;;
+        --configs-only)  CONFIGS_ONLY=1 ;;
         -h|--help)       usage; exit 0 ;;
         *)
             log_err "Unknown option: $arg"
@@ -100,8 +105,9 @@ if [[ "$EUID" -eq 0 ]]; then
     exit 1
 fi
 
-if [[ ! -f /etc/fedora-release ]]; then
-    log_warn "This script is designed for Fedora Linux. Proceeding carefully anyway..."
+if [[ "$CONFIGS_ONLY" -eq 0 && ! -f /etc/fedora-release ]]; then
+    log_err "System setup requires Fedora Linux; use --configs-only to restore user files."
+    exit 1
 fi
 
 is_kde() {
@@ -114,15 +120,22 @@ read_list_file() {
     sed -e 's/#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$file"
 }
 
+init_backup_dir() {
+    if [[ -z "$BACKUP_DIR" ]]; then
+        mkdir -p "$HOME/.dotfiles-backup"
+        BACKUP_DIR="$(mktemp -d "$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S).XXXXXX")"
+        log_info "Previous settings will be backed up in $BACKUP_DIR"
+    fi
+}
+
 backup_path() {
     local target="$1"
     if [[ -e "$target" || -L "$target" ]]; then
+        init_backup_dir
         local rel="${target#"$HOME"/}"
         local dest="$BACKUP_DIR/$rel"
         mkdir -p "$(dirname "$dest")"
-        mv "$target" "$dest"
-        BACKUP_CREATED=1
-        log_info "Backed up existing $target -> $dest"
+        mv -- "$target" "$dest"
     fi
 }
 
@@ -147,19 +160,59 @@ link_item() {
     log_ok "Linked: $dst -> $src"
 }
 
-render_file() {
-    local src="$1"
-    local dst="$2"
+restore_item() {
+    local src="$1" dst="$2" replacement
 
-    if [[ ! -f "$src" ]]; then
-        log_warn "Source missing, skipping copy: $src"
-        return 0
+    if [[ -f "$src" ]] && LC_ALL=C grep -IqF '__HOME__' "$src"; then
+        replacement="${HOME//\\/\\\\}"
+        replacement="${replacement//&/\\&}"
+        replacement="${replacement//|/\\|}"
+        if [[ -f "$dst" && ! -L "$dst" ]] && cmp -s "$dst" <(sed "s|__HOME__|$replacement|g" "$src"); then
+            return 0
+        fi
+        mkdir -p "$(dirname "$dst")"
+        backup_path "$dst"
+        sed "s|__HOME__|$replacement|g" "$src" > "$dst"
+    else
+        if [[ ! -L "$dst" ]]; then
+            if [[ -f "$src" && -f "$dst" ]] && cmp -s "$src" "$dst"; then
+                return 0
+            elif [[ -d "$src" && -d "$dst" ]] && diff -qr --no-dereference "$src" "$dst" >/dev/null; then
+                return 0
+            fi
+        fi
+        mkdir -p "$(dirname "$dst")"
+        backup_path "$dst"
+        cp -RT -- "$src" "$dst"
     fi
-
-    mkdir -p "$(dirname "$dst")"
-    backup_path "$dst"
-    sed "s|__HOME__|$HOME|g" "$src" > "$dst"
     log_ok "Installed: $dst"
+}
+
+restore_manifest() {
+    local root="$1" src dst
+    while IFS=$'\t' read -r src dst; do
+        [[ -z "$src" || "$src" == \#* ]] && continue
+        if [[ -z "$dst" || "$src" = /* || "$dst" = /* || "/$src/" = */../* || "/$dst/" = */../* ]]; then
+            log_err "Invalid restore mapping in $root/restore.tsv: $src -> $dst"
+            return 1
+        fi
+        if [[ ! -e "$root/$src" && ! -L "$root/$src" ]]; then
+            log_err "Missing restore source: $root/$src"
+            return 1
+        fi
+        restore_item "$root/$src" "$HOME/$dst"
+    done < "$root/restore.tsv"
+}
+
+intel_graphics_only() {
+    local card vendor found=0
+    for card in /sys/class/drm/card*; do
+        [[ "${card##*/}" =~ ^card[0-9]+$ && -r "$card/device/vendor" ]] || continue
+        read -r vendor < "$card/device/vendor"
+        [[ "$vendor" == 0x8086 ]] || return 1
+        found=1
+    done
+    [[ "$found" -eq 1 ]]
 }
 
 # ------------------------------------------------------------------------------
@@ -222,34 +275,57 @@ EOF
     fi
 
     # COPR repositories
-    log_info "Enabling COPR repositories (starship, lazygit)..."
+    log_info "Enabling COPR repositories for shell tools..."
     sudo dnf copr enable -y atim/starship || log_warn "Could not enable COPR atim/starship"
     sudo dnf copr enable -y dejan/lazygit || log_warn "Could not enable COPR dejan/lazygit"
+    sudo dnf copr enable -y chronoscrat/oh-my-posh || log_warn "Could not enable COPR chronoscrat/oh-my-posh"
 
-    if is_kde; then
+    if [[ "$SKIP_KDE" -eq 0 ]] && is_kde; then
         log_info "KDE Plasma detected — enabling COPR matinlotfali/KDE-Rounded-Corners..."
         sudo dnf copr enable -y matinlotfali/KDE-Rounded-Corners || \
             log_warn "Could not enable COPR matinlotfali/KDE-Rounded-Corners"
     fi
 
     log_step "2/8 Installing DNF packages from packages/dnf.txt"
-    local pkgs=()
-    while IFS= read -r pkg; do
-        if [[ "$pkg" == "kwin-effect-roundcorners" ]] && ! is_kde; then
-            log_info "Skipping $pkg (non-KDE desktop)"
-            continue
-        fi
-        pkgs+=("$pkg")
-    done < <(read_list_file "$REPO_DIR/packages/dnf.txt")
-
-    if [[ "${#pkgs[@]}" -gt 0 ]]; then
-        log_info "Installing ${#pkgs[@]} packages..."
-        sudo dnf install -y --skip-unavailable "${pkgs[@]}" 2>/dev/null || \
-            sudo dnf install -y --skip-broken "${pkgs[@]}"
-        log_ok "DNF packages installed."
-    else
-        log_warn "No packages listed in packages/dnf.txt"
+    local pkgs=() missing pkg
+    mapfile -t pkgs < <(read_list_file "$REPO_DIR/packages/dnf.txt")
+    if [[ "$SKIP_KDE" -eq 0 ]] && is_kde; then
+        mapfile -t -O "${#pkgs[@]}" pkgs < <(read_list_file "$REPO_DIR/packages/kde.txt")
     fi
+    if intel_graphics_only; then
+        pkgs+=(libva-intel-media-driver)
+    fi
+    if [[ "$SKIP_VSCODE" -eq 1 ]]; then
+        local selected=()
+        for pkg in "${pkgs[@]}"; do
+            [[ "$pkg" == code ]] || selected+=("$pkg")
+        done
+        pkgs=("${selected[@]}")
+    fi
+
+    log_info "Installing ${#pkgs[@]} DNF packages..."
+    sudo dnf install -y --skip-unavailable "${pkgs[@]}"
+    missing="$(rpm -q --qf '' "${pkgs[@]}" || true)"
+    if [[ -n "$missing" ]]; then
+        log_warn "Unavailable RPMs (some corresponding features may not work):"$'\n'"$missing"
+    fi
+}
+
+setup_npm_tools() {
+    if ! command -v npm >/dev/null 2>&1; then
+        log_warn "npm is unavailable; skipping Bun, Codex and omp."
+        return 0
+    fi
+
+    local bin package
+    while read -r bin package; do
+        if command -v "$bin" >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/$bin" || -x "$HOME/.bun/bin/$bin" ]]; then
+            log_ok "Already installed: $bin"
+        else
+            npm install --global --prefix "$HOME/.local" "$package" || \
+                log_warn "Failed to install npm package: $package"
+        fi
+    done < <(read_list_file "$REPO_DIR/packages/npm.txt")
 }
 
 # ------------------------------------------------------------------------------
@@ -259,11 +335,11 @@ setup_flatpak() {
     log_step "3/8 Installing Flatpak applications from packages/flatpak.txt"
 
     if ! command -v flatpak >/dev/null 2>&1; then
-        log_info "Installing flatpak..."
-        sudo dnf install -y flatpak
+        log_warn "flatpak is unavailable; skipping Flatpak apps."
+        return 0
     fi
 
-    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
     local apps=()
     while IFS= read -r app; do
@@ -280,7 +356,7 @@ setup_flatpak() {
             log_ok "Flatpak already installed: $app"
         else
             log_info "Installing Flatpak: $app"
-            flatpak install -y flathub "$app" || log_warn "Failed to install Flatpak: $app"
+            flatpak install --system -y flathub "$app" || log_warn "Failed to install Flatpak: $app"
         fi
     done
 }
@@ -403,10 +479,13 @@ setup_symlinks() {
     link_item "$REPO_DIR/configs/zsh/chill-env.zsh"     "$HOME/.config/chill-env.zsh"
 
     # VS Code settings
-    link_item "$REPO_DIR/configs/vscode/settings.json"  "$HOME/.config/Code/User/settings.json"
-    if [[ -f "$REPO_DIR/configs/vscode/keybindings.json" ]]; then
-        link_item "$REPO_DIR/configs/vscode/keybindings.json" "$HOME/.config/Code/User/keybindings.json"
+    if [[ "$SKIP_VSCODE" -eq 0 ]]; then
+        link_item "$REPO_DIR/configs/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
+        if [[ -f "$REPO_DIR/configs/vscode/keybindings.json" ]]; then
+            link_item "$REPO_DIR/configs/vscode/keybindings.json" "$HOME/.config/Code/User/keybindings.json"
+        fi
     fi
+    restore_manifest "$REPO_DIR/configs/terminal"
 
     # Companion scripts (~/.local/bin)
     mkdir -p "$HOME/.local/bin"
@@ -421,36 +500,100 @@ setup_symlinks() {
 # ------------------------------------------------------------------------------
 # Step 7: KDE Plasma Desktop Tweaks
 # ------------------------------------------------------------------------------
+resume_plasma() {
+    if [[ "$PLASMA_STOPPED" -eq 1 ]]; then
+        if systemctl --user start plasma-plasmashell.service; then
+            PLASMA_STOPPED=0
+        else
+            log_warn "Plasma shell could not restart; log out and back in."
+        fi
+    fi
+}
+
+install_fedora_launcher_icon() {
+    local original=/usr/share/icons/hicolor/scalable/places/start-here.svg
+    local icon="$HOME/.local/share/icons/plasma-fedora-launcher-compact.svg"
+    if [[ ! -r "$original" ]]; then
+        log_warn "Fedora launcher icon unavailable; install fedora-logos and rerun."
+        return 0
+    fi
+    if [[ -f "$icon" && ! -L "$icon" ]] && cmp -s "$icon" <(sed '/^<svg$/a\   viewBox="-68 -68 360 360"' "$original"); then
+        return 0
+    fi
+    mkdir -p "$(dirname "$icon")"
+    backup_path "$icon"
+    sed '/^<svg$/a\   viewBox="-68 -68 360 360"' "$original" > "$icon"
+}
+
 setup_kde_desktop() {
-    log_step "7/8 Restoring KDE Plasma desktop settings (KWin, blur, rules, WhiteSur)"
+    log_step "7/8 Restoring Plasma panels, themes, shortcuts and desktop widgets"
 
     if ! is_kde; then
         log_info "KDE Plasma not detected — skipping KDE desktop restoration."
         return 0
     fi
 
-    local kde_dir="$REPO_DIR/configs/desktop/kde"
-
-    # Aurorae window decoration themes (WhiteSur)
-    if [[ -d "$kde_dir/aurorae" ]]; then
-        mkdir -p "$HOME/.local/share/aurorae/themes"
-        cp -rf "$kde_dir/aurorae/"* "$HOME/.local/share/aurorae/themes/"
-        log_ok "Installed Aurorae window decoration themes (WhiteSur)."
+    # A running shell would write its old layout over the restored panel.
+    if [[ "$CONFIGS_ONLY" -eq 0 ]] && systemctl --user is-active --quiet plasma-plasmashell.service; then
+        PLASMA_STOPPED=1
+        trap resume_plasma EXIT
+        systemctl --user stop plasma-plasmashell.service
     fi
 
-    # Kitty tab launcher desktop entry
-    render_file "$kde_dir/applications/kitty-here.desktop" "$HOME/.local/share/applications/kitty-here.desktop"
+    restore_manifest "$REPO_DIR/configs/desktop"
+    restore_manifest "$REPO_DIR/configs/widgets"
+    install_fedora_launcher_icon
+    if intel_graphics_only; then
+        restore_item "$REPO_DIR/configs/system/intel-video.conf" "$HOME/.config/environment.d/10-hardware-acceleration.conf"
+    fi
+    resume_plasma
 
-    # KDE rc files (copied & rendered instead of symlinked because KDE atomically rewrites rc files)
-    render_file "$kde_dir/kwinrc"      "$HOME/.config/kwinrc"
-    render_file "$kde_dir/kwinrulesrc" "$HOME/.config/kwinrulesrc"
-    render_file "$kde_dir/kdeglobals"  "$HOME/.config/kdeglobals"
+    if [[ "$CONFIGS_ONLY" -eq 1 ]]; then
+        return 0
+    fi
 
-    # Reload KWin if running in an active KDE session
-    if command -v qdbus6 >/dev/null 2>&1; then
-        qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 && log_ok "Reloaded KWin configuration." || true
-    elif command -v qdbus-qt6 >/dev/null 2>&1; then
-        qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 && log_ok "Reloaded KWin configuration." || true
+    if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" && -S "${XDG_RUNTIME_DIR:-/run/user/$EUID}/bus" ]]; then
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$EUID}/bus"
+    fi
+    local previous ibus_settings="$REPO_DIR/configs/desktop/kde/ibus-settings.dconf"
+    previous="$(dconf dump /desktop/ibus/)"
+    if [[ "$previous" != "$(<"$ibus_settings")" ]]; then
+        if [[ -n "$previous" ]]; then
+            init_backup_dir
+            printf '%s\n' "$previous" > "$BACKUP_DIR/ibus-settings.dconf"
+        fi
+        if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+            dconf load /desktop/ibus/ < "$ibus_settings"
+        else
+            dbus-run-session -- dconf load /desktop/ibus/ < "$ibus_settings"
+        fi
+    fi
+    systemctl --user --no-reload enable plasma-keyboard-ibus.service
+}
+
+install_browser_default() {
+    local src="$1" dst="$2"
+    if [[ -e "$dst" || -L "$dst" ]]; then
+        cmp -s "$src" "$dst" || log_warn "Kept existing browser defaults at $dst."
+    else
+        sudo install -D -m 0644 -- "$src" "$dst"
+    fi
+}
+
+setup_system_defaults() {
+    log_step "Setting Vietnam time, NTP and browser window decorations"
+    sudo timedatectl set-timezone Asia/Ho_Chi_Minh
+    sudo timedatectl set-local-rtc 0
+    sudo timedatectl set-ntp true
+
+    if [[ "$SKIP_KDE" -eq 0 ]] && is_kde; then
+        local defaults="$REPO_DIR/configs/system"
+        if command -v firefox >/dev/null 2>&1; then
+            install_browser_default "$defaults/firefox-policies.json" /etc/firefox/policies/policies.json
+        fi
+        if [[ -x /opt/google/chrome/chrome ]]; then
+            install_browser_default "$defaults/chrome-initial-preferences.json" /opt/google/chrome/initial_preferences
+        fi
     fi
 }
 
@@ -515,17 +658,23 @@ BANNER
     printf "%s" "$C_RESET"
     log_info "Repository: $REPO_DIR"
 
-    [[ "$SKIP_PACKAGES" -eq 0 ]] && setup_repos_and_packages || log_info "Skipping DNF packages (--skip-packages)."
-    [[ "$SKIP_FLATPAK"  -eq 0 ]] && setup_flatpak            || log_info "Skipping Flatpak apps (--skip-flatpak)."
-    [[ "$SKIP_FONTS"    -eq 0 ]] && setup_fonts              || log_info "Skipping Nerd Fonts (--skip-fonts)."
-    setup_zsh_framework
+    if [[ "$CONFIGS_ONLY" -eq 0 ]]; then
+        if [[ "$SKIP_PACKAGES" -eq 0 ]]; then
+            setup_repos_and_packages
+            setup_npm_tools
+        fi
+        if [[ "$SKIP_FLATPAK" -eq 0 ]]; then setup_flatpak; fi
+        if [[ "$SKIP_FONTS" -eq 0 ]]; then setup_fonts; fi
+        setup_zsh_framework
+        if [[ "$SKIP_SYSTEM" -eq 0 ]]; then setup_system_defaults; fi
+    fi
     setup_symlinks
-    [[ "$SKIP_KDE"      -eq 0 ]] && setup_kde_desktop        || log_info "Skipping KDE desktop configs (--skip-kde)."
-    setup_vscode_extensions
+    if [[ "$SKIP_KDE" -eq 0 ]]; then setup_kde_desktop; fi
+    if [[ "$CONFIGS_ONLY" -eq 0 ]]; then setup_vscode_extensions; fi
 
     printf "\n%s===============================================================%s\n" "$C_GREEN" "$C_RESET"
     printf "%s✓ Setup complete!%s\n" "$C_GREEN" "$C_RESET"
-    if [[ "$BACKUP_CREATED" -eq 1 ]]; then
+    if [[ -n "$BACKUP_DIR" ]]; then
         printf "  • Backed up previous configs to: %s%s%s\n" "$C_BOLD" "$BACKUP_DIR" "$C_RESET"
     fi
     printf "  • Log out and log back in (or reboot) for Zsh & KDE Plasma changes to take full effect.\n"

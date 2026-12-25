@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Quote Widget
+Comment=Hiển thị danh ngôn tiếng Việt trong suốt trên màn hình nền Desktop
+Exec=/usr/bin/python3 "__HOME__/.local/share/desktop-quote-widget/widget.py"
+Icon=preferences-desktop-wallpaper
+Terminal=false
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
+OnlyShowIn=KDE;

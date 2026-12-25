@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=LifePlanner Desktop Widget
+Comment=Thanh kế hoạch tuần (badge kiểu Zalo) & Pro Notes kiểu KWrite trên màn hình nền Desktop
+Exec=/usr/bin/python3 "__HOME__/.local/share/lifeplanner-widget/launch_lifeplanner.py"
+Icon=view-pim-tasks
+Terminal=false
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
+OnlyShowIn=KDE;

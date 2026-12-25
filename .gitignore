@@ -44,6 +44,14 @@ termius*
 __pycache__/
 *.py[cod]
 *.cache
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+note_images/
+widget.lock
+dock.lock
+panel.lock
 
 # --- Backups, Logs & Editor Temp Files ---
 *.bak

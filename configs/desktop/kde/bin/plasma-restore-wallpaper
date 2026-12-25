@@ -1,0 +1,39 @@
+#!/bin/sh
+# Desktop containments belong to the current machine's Plasma activities.
+# Configure them after Plasma has created them, rather than importing activity IDs.
+set -eu
+
+marker=$HOME/.config/autostart/plasma-restore-wallpaper.desktop
+[ -f "$marker" ] || exit 0
+
+wallpaper=/usr/share/wallpapers/FlyingKonqui
+[ -f "$wallpaper/metadata.json" ]
+gdbus wait --session --timeout 15 org.kde.plasmashell
+
+# The shell takes its D-Bus name before the activity desktops exist.
+script="
+    const views = desktops();
+    if (views.length === 0) {
+        print('waiting');
+    } else {
+        for (const view of views) {
+            view.wallpaperPlugin = 'org.kde.image';
+            view.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
+            view.writeConfig('Image', 'file://$wallpaper/');
+        }
+        print('restored');
+    }
+"
+attempt=0
+while [ "$attempt" -lt 40 ]; do
+    reply=$(busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s "$script")
+    case "$reply" in
+        's "restored"') rm -- "$marker"; exit 0 ;;
+        's "waiting"') ;;
+        *) printf 'Unexpected wallpaper reply: %s\n' "$reply" >&2; exit 1 ;;
+    esac
+    attempt=$((attempt + 1))
+    sleep 0.25
+done
+printf 'Plasma desktops did not become ready; wallpaper restore will run at the next login.\n' >&2
+exit 1

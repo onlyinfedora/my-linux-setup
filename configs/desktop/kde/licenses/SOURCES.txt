@@ -1,0 +1,19 @@
+WhiteSur and WhiteSur-dark window decorations, and the GTK 3 button artwork exported from them:
+https://github.com/vinceliuice/WhiteSur-kde
+See WhiteSur-kde-AUTHORS.txt and WhiteSur-kde-GPL-3.0.txt.
+
+WhiteSur-cursors (the installed files match upstream's dist directory):
+https://github.com/vinceliuice/WhiteSur-cursors/tree/e190baf618ed95ee217d2fd45589bd309b37672b/dist
+See WhiteSur-cursors-GPL-3.0.txt.
+
+Catppuccin Plasma color schemes:
+https://github.com/catppuccin/kde/tree/6606b5179cfc1e9ba5c3b6b70e15c468e2dddca2/generated/color-schemes
+See Catppuccin-MIT.txt.
+
+plasma-desktop-compact-symbolic.svg: Breeze user-desktop-symbolic icon with a larger view box for the panel.
+https://github.com/KDE/breeze-icons/blob/v6.32.0/icons/places/48/user-desktop-symbolic.svg
+See Breeze-icons-COPYING.txt, Breeze-icons-LGPL-3.0.txt and the GPL 3.0 text in WhiteSur-kde-GPL-3.0.txt.
+
+macOS Dock for Plasma, pure QML package with a local change to preserve the native panel background:
+https://github.com/Matt-Anis/plasma-macos-dock/tree/ba4f0551ac9c71e9a777451aa1c43db144a10156
+See plasmoids/com.github.mattanis.macosdock/COPYING.

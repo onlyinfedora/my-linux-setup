@@ -83,7 +83,6 @@
     "github.copilot.chat.codeGeneration.instructions": [],
     "bitoAI.appearance.fontSize (Match with IDE Font)": false,
     "chatgpt.lang": "en",
-    "geminicodeassist.project": "YOUR_GCP_PROJECT_ID",
     "glassit.alpha": 250,
     "debug.onTaskErrors": "debugAnyway",
     "code-runner.preserveFocus": false

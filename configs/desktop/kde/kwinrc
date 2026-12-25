@@ -2,6 +2,10 @@
 # KDE Plasma KWin Configuration (Portable — Display/Tiling UUIDs stripped)
 # ==============================================================================
 
+[Desktops]
+Number=1
+Rows=1
+
 [NightColor]
 Active=true
 NightTemperature=6500
@@ -12,6 +16,9 @@ magiclampEnabled=true
 scaleEnabled=false
 squishEnabled=false
 translucencyEnabled=true
+
+[Wayland]
+InputMethod=__HOME__/.local/share/applications/org.freedesktop.IBus.Panel.Wayland.Telex.desktop
 
 [Xwayland]
 Scale=1

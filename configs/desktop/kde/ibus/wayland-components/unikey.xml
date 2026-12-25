@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IBus Wayland treats Unikey's stock "*" layout as an XKB symbols file.
+     Use the normal US keymap for Telex so switching back from Russian resets it. -->
+<component>
+  <name>org.freedesktop.IBus.Unikey</name>
+  <description>Unikey Component</description>
+  <exec>/usr/libexec/ibus-engine-unikey --ibus</exec>
+  <license>GPLv3</license>
+  <homepage>https://github.com/vn-input/ibus-unikey</homepage>
+  <engines>
+    <engine>
+      <name>Unikey</name>
+      <longname>Unikey</longname>
+      <language>vi</language>
+      <layout>us</layout>
+      <icon>/usr/share/ibus-unikey/icons/ibus-unikey.svg</icon>
+      <setup>/usr/libexec/ibus-setup-unikey</setup>
+      <rank>99</rank>
+    </engine>
+  </engines>
+</component>

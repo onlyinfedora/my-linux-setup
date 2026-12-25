@@ -1,0 +1,9 @@
+[Layout]
+DisplayNames=VI,EN,RU
+LayoutDefaultGlobal=0
+LayoutList=us,us,ru
+Options=
+ResetOldOptions=true
+SwitchMode=Global
+Use=true
+VariantList=euro,,

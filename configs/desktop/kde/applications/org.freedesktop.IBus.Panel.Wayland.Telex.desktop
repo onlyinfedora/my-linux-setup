@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=IBus Wayland (Unikey Telex)
+Comment=Vietnamese Telex and standard keyboard layouts
+Exec=env "IBUS_COMPONENT_PATH=__HOME__/.config/ibus/wayland-components:/usr/share/ibus/component" /usr/libexec/ibus-ui-gtk3 --enable-wayland-im --exec-daemon --daemon-args "--xim --panel disable --replace --cache none"
+Icon=ibus-keyboard
+NoDisplay=true
+X-KDE-Wayland-VirtualKeyboard=true
+Terminal=false

@@ -6,6 +6,7 @@
 # --- Terminal & Modern CLI Tools ---
 kitty
 zsh
+fish
 zsh-autosuggestions
 zsh-syntax-highlighting
 fastfetch
@@ -20,11 +21,17 @@ tmux
 lm_sensors
 curl
 unzip
+tar
+7zip
+bzip2
+xz
+zstd
+flatpak
 
 # --- Prompt & Git TUI (installed via Fedora / COPR repos) ---
 starship
 lazygit
-# oh-my-posh
+oh-my-posh
 
 # --- Development Tools & Compilers ---
 git-all
@@ -36,22 +43,21 @@ python3-pip
 code
 
 # --- Browser, Networking & Power ---
+firefox
 google-chrome-stable
 tailscale
+openssh-server
 nethogs
 powertop
 
-# --- Vietnamese Input Method (IBus) ---
-ibus-unikey
-ibus-bamboo
-
-# --- Fonts & KDE Plasma Visual Effects ---
+# --- Fonts ---
 jetbrains-mono-fonts
 adobe-source-code-pro-fonts
-kwin-effect-roundcorners
+liberation-serif-fonts
 
 # --- Creative, 3D & LaTeX (comment out if you want a minimal/faster install) ---
 blender
 f3d
 inkscape
 texlive-scheme-medium
+texlive-tikzfill

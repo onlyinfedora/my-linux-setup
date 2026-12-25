@@ -1,0 +1,9 @@
+[PlasmaViews][Panel 33]
+floating=1
+panelLengthMode=1
+panelOpacity=1
+shell=org.kde.plasma.desktop
+
+[PlasmaViews][Panel 33][Defaults]
+thickness=60
+
